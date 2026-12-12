@@ -1,0 +1,7 @@
+/bin/
+/build/
+/build-*/
+/.idea/
+/.qmake.stash
+/*.user
+/*.user.*
