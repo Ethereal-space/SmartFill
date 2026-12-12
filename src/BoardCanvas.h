@@ -4,6 +4,8 @@
 #include <QImage>
 #include <QVector>
 #include <QPointF>
+#include <QJsonArray>
+#include <QTransform>
 #include <atomic>
 #include <memory>
 struct RecognitionControl {std::atomic<bool> cancel{false};std::atomic<int> progress{0};};
@@ -31,9 +33,25 @@ public:
  int partitionZoomPercent() const {return qRound(m_zoom*100);}
  void resetBoard();
  void setPlaceholderText(const QString &text) {m_placeholder=text;update();}
+ enum Layer { Primary, Secondary, InsertNumbers, HoleNumbers };
+ void setLayerVisible(Layer layer, bool visible);
+ void setAnnotations(const QJsonArray &primary, const QJsonArray &inserts, const QJsonArray &holeIds);
+ void setDraft(const QVector<QPointF> &route, int selected);
+ void endDraft();
+ void setFrame(const QImage &frame) { m_image = frame; update(); }
+ double displayScale() const;
+signals:
+ void imageClicked(QPointF pixel, Qt::MouseButton button);
 protected:
+ void mousePressEvent(QMouseEvent *event) override;
  void paintEvent(QPaintEvent *) override;
 private:
+ QTransform imageTransform() const;
+ QVector<QPointF> m_primary, m_draft;
+ QJsonArray m_inserts, m_holeIds;
+ bool m_layers[4] = {true, true, false, false};
+ bool m_editing = false;
+ int m_selected = -1;
  QImage m_image;
  QVector<QPointF> m_points, m_path;
  qreal m_zoom=1;

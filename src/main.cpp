@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "ModelParser.h"
 
 #include <QApplication>
 #include <QCoreApplication>
@@ -19,7 +20,7 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationName(QStringLiteral("SmartFill"));
     QCoreApplication::setApplicationName(
         QStringLiteral("蜂窝结构自动填胶控制与质量检测系统"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("0.6.3"));
+    QCoreApplication::setApplicationVersion(QString::fromLatin1(QT_STRINGIFY(SMARTFILL_VERSION)));
     application.setFont(QFont(QStringLiteral("Microsoft YaHei"), 10));
 
     // 数据目录：默认目录不可写时自动降级；全部不可写时允许用户指定，不再直接退出。
@@ -66,6 +67,10 @@ int main(int argc, char *argv[])
                                     .arg(server.errorString());
     }
     MainWindow window;
+    QObject::connect(&window, &MainWindow::modelParsingRequested, &window, [&window] {
+        const QString error = openModelParser();
+        if (!error.isEmpty()) QMessageBox::warning(&window, QStringLiteral("模型解析"), error);
+    });
     window.addStartupWarning(singleInstanceWarning);
     QObject::connect(&server,&QLocalServer::newConnection,&window,[&]{
         while(server.hasPendingConnections()){auto *client=server.nextPendingConnection();client->disconnectFromServer();client->deleteLater();}

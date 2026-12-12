@@ -6,8 +6,14 @@
 #include <QDirIterator>
 #include <memory>
 #include <QVector>
+#include <QImage>
+#include <QUrl>
+#include <QPointer>
 
 class BoardCanvas;
+class QCheckBox;
+class QNetworkAccessManager;
+class QNetworkReply;
 class FillReportDialog;
 class QSystemTrayIcon;
 class QCloseEvent;
@@ -19,6 +25,18 @@ class QStackedWidget;
 class QTimer;
 class QWidget;
 
+// Association state between the current project and the external model parser.
+struct ModelParseState
+{
+    QString status = QStringLiteral("none");
+    QString requestedAt;
+    QString completedAt;
+    int pointCount = 0;
+    QString message;
+    bool pending() const { return status == QStringLiteral("requested"); }
+    QString text() const;
+};
+
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
@@ -26,7 +44,6 @@ class MainWindow : public QMainWindow
 public:
     explicit MainWindow(QWidget *parent = nullptr);
     void showPage(int index);
-    // 启动阶段的非致命问题（如单实例通道不可用）写入界面日志。
     void addStartupWarning(const QString &text);
     // Call on the GUI thread with imagePath, points and path in image pixels.
     bool acceptExternalHoleResult(const QJsonObject &result, QString *error = nullptr);
@@ -41,7 +58,13 @@ public:
     // Optional positive feedbackIntervalMs sets the expected period until explicit disconnect.
     void updatePlatformFeedback(DeviceHealth health, const QJsonObject &feedback);
 
+    // Camera adapters post frames and errors to the GUI thread for the active session.
+    void updateCameraFrame(quint64 session, const QImage &frame);
+    void cameraFailed(quint64 session, const QString &reason);
 signals:
+    void platformCameraRequested(bool open, quint64 session);
+    // The real adapter validates calibration and device interlocks before motion.
+    void taskCommandRequested(const QString &task, const QString &command);
     // Connect the external model parser's UI adapter to this entry point.
     void modelParsingRequested();
     // Operator selection only. The adapter confirms the actual mode via updatePlatformFeedback.
@@ -55,9 +78,25 @@ private:
     std::unique_ptr<QDirIterator> m_inboxIterator;
     bool m_recoveryPending = false;
     void handleAction(const QString &action);
+    void openCamera();
+    void closeCamera();
+    void captureFrame();
+    void recognizeCapture();
+    void syncCameraButtons();
+    void resetCamera();
+    void requestNetworkFrame(quint64 session);
+    void startRouteEdit(bool modify);
+    void routeClick(QPointF pixel, Qt::MouseButton button);
+    void updateRouteDraft();
+    void finishRouteEdit(bool save);
+    bool taskInProgress() const;
+    bool canSwitchTask();
+    void syncTaskButtons();
+    void sendTaskCommand(const QString &command);
     void startTask();
     void pauseTask();
     void stopTask();
+    bool applyHoleResult(const QJsonObject &result, QString *error, bool restartTask);
     enum Page { Dashboard, Planning, Parameters, Quality, DataCenter, Projects, StatusMonitor, TaskManagement };
     void refreshHolePreview();
     void refreshPreviewFooter();
@@ -88,12 +127,39 @@ private:
     QByteArray m_lastRejectedDigest;
     bool autosave(bool verifyAssets = false);
     void resetTaskContext();
+    void resetProjectAssociation();
     void applyStyle();
     void refreshWorkInfo();
+    void refreshAssociation();
+    void renameProject(const QString &name);
+    void chooseModelFile();
+    void requestModelParsing();
+    void importModelParseResultFile();
+    bool importModelParseResult(const QString &path, QString *error);
+    void pollModelParseResult();
+    QString effectiveProjectName() const;
+    QJsonObject parseStateDocument() const;
     void clearInsertProgress();
     void clearTaskFeedback();
     void displayPlatformFeedback(DeviceHealth health, const QJsonObject &feedback);
 
+    bool m_cameraOpen = false, m_recognizing = false, m_frozen = false, m_capturePending = false;
+    quint64 m_cameraSession = 0, m_captureRevision = 0;
+    QImage m_frame, m_capture;
+    QUrl m_cameraUrl;
+    QNetworkAccessManager *m_cameraNetwork = nullptr;
+    QPointer<QNetworkReply> m_frameReply;
+    QPushButton *m_openCamera, *m_closeCamera, *m_takePhoto, *m_recognize;
+    QComboBox *m_routeLevel;
+    QWidget *m_routeActions, *m_editActions;
+    bool m_editRoute = false, m_modifyRoute = false;
+    int m_swapIndex = -1;
+    QVector<QPointF> m_draftRoute;
+    QCheckBox *m_layers[4] = {};
+    DeviceHealth m_health = DeviceHealth::Disconnected;
+    QString m_taskState, m_pendingCommand;
+    QTimer *m_commandTimer = nullptr;
+    QPushButton *m_pauseButton, *m_chooseTask;
     BoardCanvas *m_cameraCanvas = nullptr;
     BoardCanvas *m_overallCanvas;
     QLabel *m_clockLabel;
@@ -111,14 +177,22 @@ private:
     QLabel *m_modelFileLabel = nullptr;
     QLabel *m_boardIdLabel = nullptr;
     QLabel *m_projectNameLabel = nullptr;
+    QLabel *m_taskIdLabel = nullptr;
+    QLabel *m_parseLabel = nullptr;
+    QLabel *m_projectBadge = nullptr;
     QLabel *m_completedInsertsLabel = nullptr;
     QLabel *m_currentInsertLabel = nullptr;
     QString m_modelFile;
     QString m_projectName;
+    QString m_projectId;
+    ModelParseState m_parseState;
+    QString m_pendingResultSignature;
+    bool m_parseImporting = false;
     QLabel *m_overallFooter;
     QPlainTextEdit *m_logView;
     QStackedWidget *m_pages;
     QTimer *m_feedbackTimer;
+    QTimer *m_parseTimer = nullptr;
     QTimer *m_platformWatchdog;
     bool m_platformTimedOut = false;
     FillReportDialog *m_reportDialog = nullptr;

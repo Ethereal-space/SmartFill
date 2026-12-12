@@ -11,9 +11,15 @@
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHash>
+#include <QInputDialog>
+#include <QHideEvent>
+#include <QRandomGenerator>
+#include <QSettings>
+#include <QtNetwork/qpassworddigestor.h>
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QJsonArray>
@@ -155,6 +161,7 @@ void PathPlanningPage::clearPreview()
 {
     ++m_previewRequest;
     m_asset.clear();
+    for (const auto key : {"primaryPath","inserts","holeIds"}) m_plan.remove(key);
     m_plan["imagePath"] = QString();
     m_plan["points"] = QJsonArray();
     m_plan["path"] = QJsonArray();
@@ -226,14 +233,74 @@ bool PathPlanningPage::restore(const QJsonObject &o, QString *error,
  auto less=[](const QPointF&a,const QPointF&b){return a.x()<b.x()||(a.x()==b.x()&&a.y()<b.y());};
  std::sort(sortedPoints.begin(),sortedPoints.end(),less);std::sort(sortedPath.begin(),sortedPath.end(),less);
  if(sortedPoints!=sortedPath){*error=QStringLiteral("路径与目标不一致");return false;}
+ QVector<QPointF> primary;
+ const auto ids = o.value("holeIds").toArray();
+ const auto inserts = o.value("inserts").toArray();
+ bool valid = !o.contains("primaryPath") || decode(o["primaryPath"], primary);
+ valid = valid && (!o.contains("holeIds") ||
+     (o["holeIds"].isArray() && (ids.isEmpty() || ids.size()==result.points.size())));
+ valid = valid && (!o.contains("inserts") || (o["inserts"].isArray() && inserts.size()<=2000));
+ QSet<QString> usedIds;
+ auto validId = [&usedIds](const QJsonValue &value) {
+     const auto id = value.toString().trimmed();
+     if (id.isEmpty() || id.size()>80 || usedIds.contains(id)) return false;
+     usedIds.insert(id);
+     return true;
+ };
+ for (const auto &id : ids) valid = valid && validId(id);
+ usedIds.clear();
+ for (const auto &entry : inserts) {
+     const auto insert = entry.toObject();
+     QVector<QPointF> pixel;
+     valid = valid && validId(insert["id"]) && decode(QJsonArray{insert["point"]}, pixel);
+ }
+ if (!valid) {
+     *error = QStringLiteral("路径图层或编号无效");
+     return false;
+ }
  if (beforeApply && !beforeApply(image, result)) return false;
  m_plan = QJsonObject{{"imagePath", imagePath}, {"threshold", t}, {"minArea", lo}, {"maxArea", hi},
                       {"points", o.value("points")}, {"path", o.value("path")}};
+ for (const auto key : {"primaryPath","inserts","holeIds"})
+     if (o.contains(key)) m_plan[key] = o.value(key);
  m_asset = preview.png;
  m_canvas->setImageData(image);
  m_canvas->applyRecognition(result);
  refreshSummary();
  return true;
+}
+
+namespace {
+QJsonArray coordinates(const QVector<QPointF> &points)
+{
+    QJsonArray result;
+    for (const auto &p : points) result.append(QJsonArray{p.x(), p.y()});
+    return result;
+}
+}
+
+void PathPlanningPage::setCapture(const QImage &image, const RecognitionResult &result, const QByteArray &png)
+{
+    clearPreview();
+    m_asset = png;
+    // Only the asset digest is used by saveProject to create the portable file.
+    m_plan["imagePath"] = QString::fromLatin1(QCryptographicHash::hash(png, QCryptographicHash::Sha256).toHex()) + ".png";
+    m_plan["points"] = coordinates(result.points);
+    m_plan["path"] = coordinates(result.path);
+    m_canvas->setImageData(image);
+    m_canvas->applyRecognition(result);
+    refreshSummary();
+}
+
+void PathPlanningPage::setRoute(bool primary, const QVector<QPointF> &route)
+{
+    m_plan[primary ? "primaryPath" : "path"] = coordinates(route);
+    if (!primary) {
+        auto result = previewResult();
+        result.path = route;
+        m_canvas->applyRecognition(result);
+        refreshSummary();
+    }
 }
 
 void PathPlanningPage::refreshSummary()
@@ -268,7 +335,16 @@ ParameterPage::ParameterPage(const PageFeedback &feedback, QWidget *parent)
         QStringLiteral("作业参数设置与数据验证"),
         QStringLiteral("模型提供的参数自动带入，缺失项可手动填写。")));
     auto *importModel = pageButton(QStringLiteral("导入模型参数"));
-    root->addWidget(importModel, 0, Qt::AlignLeft);
+    auto *access = new QHBoxLayout;
+    m_adminButton = pageButton(QStringLiteral("解锁关键参数"));
+    access->addWidget(importModel);
+    access->addWidget(m_adminButton);
+    access->addStretch();
+    root->addLayout(access);
+    connect(m_adminButton, &QPushButton::clicked, this, [this] {
+        if (m_adminUnlocked) lockParameters();
+        else unlockParameters();
+    });
     connect(importModel, &QPushButton::clicked, this, [this] {
         const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("选择模型参数文件"),
                                                           {}, QStringLiteral("模型参数 (*.json)"));
@@ -286,7 +362,7 @@ ParameterPage::ParameterPage(const PageFeedback &feedback, QWidget *parent)
         if (!parsed.isObject() || !parameters.isObject() ||
             !modelParameterDocument(parameters.toObject(), &merged, &error) ||
             merged.isEmpty() ||
-            !applyDocument(merged, &error)) {
+            !allowParameterChanges(merged, &error) || !applyDocument(merged, &error)) {
             m_feedback(error.isEmpty() ? QStringLiteral("文件中没有可导入的模型参数") : error, true);
             return;
         }
@@ -408,6 +484,97 @@ ParameterPage::ParameterPage(const PageFeedback &feedback, QWidget *parent)
                 this, [this](double) { calculate(false); });
     }
     calculate(false);
+    lockParameters();
+}
+
+void ParameterPage::setAdminUnlocked(bool unlocked)
+{
+    m_adminUnlocked = unlocked;
+    for (auto *field : {m_travelX, m_travelY, m_travelZ, m_maxSpeed, m_acceleration,
+                        m_pulseEquivalent, m_airPressure, m_airSolenoidFrequency, m_safeClearance})
+        field->setEnabled(unlocked);
+    m_adminButton->setText(unlocked ? QStringLiteral("锁定关键参数") : QStringLiteral("解锁关键参数"));
+}
+
+void ParameterPage::lockParameters() { setAdminUnlocked(false); }
+
+void ParameterPage::hideEvent(QHideEvent *event)
+{
+    lockParameters();
+    QWidget::hideEvent(event);
+}
+
+bool ParameterPage::unlockParameters()
+{
+    QSettings credentials;
+    const auto key = QStringLiteral("access/credential");
+    const bool setup = !credentials.contains(key);
+    QByteArray salt, expected;
+    if (!setup) {
+        const auto record = QJsonDocument::fromJson(credentials.value(key).toByteArray()).object();
+        salt = QByteArray::fromHex(record["salt"].toString().toLatin1());
+        expected = QByteArray::fromHex(record["digest"].toString().toLatin1());
+        if (salt.size()!=16 || expected.size()!=32) {
+            m_feedback(QStringLiteral("管理员凭据无法读取"), true);
+            return false;
+        }
+    }
+    bool ok = false;
+    auto ask = [&](const QString &label) {
+        return QInputDialog::getText(this, QStringLiteral("关键参数权限"), label, QLineEdit::Password, {}, &ok);
+    };
+    const auto password = ask(setup ? QStringLiteral("首次使用，请由管理员设置密码（至少 8 位）")
+                                    : QStringLiteral("请输入管理员密码"));
+    if (!ok) return false;
+    if (setup) {
+        if (password.size()<8) {
+            m_feedback(QStringLiteral("管理员密码至少需要 8 位"), true);
+            return false;
+        }
+        const auto confirmed = ask(QStringLiteral("再次输入新密码"));
+        if (!ok) return false;
+        if (confirmed!=password) {
+            m_feedback(QStringLiteral("两次密码不一致"), true);
+            return false;
+        }
+        for (int i=0; i<4; ++i) {
+            const quint32 random = QRandomGenerator::system()->generate();
+            salt.append(reinterpret_cast<const char *>(&random), sizeof(random));
+        }
+    }
+    const auto digest = QPasswordDigestor::deriveKeyPbkdf2(QCryptographicHash::Sha256, password.toUtf8(), salt, 120000, 32);
+    if (setup) {
+        const QJsonObject record{{"salt",QString::fromLatin1(salt.toHex())},{"digest",QString::fromLatin1(digest.toHex())}};
+        credentials.setValue(key, QJsonDocument(record).toJson(QJsonDocument::Compact));
+        credentials.sync();
+        if (credentials.status()!=QSettings::NoError) {
+            m_feedback(QStringLiteral("管理员密码保存失败"), true);
+            return false;
+        }
+    } else if (digest!=expected) {
+        m_feedback(QStringLiteral("管理员密码错误"), true);
+        return false;
+    }
+    setAdminUnlocked(true);
+    return true;
+}
+
+bool ParameterPage::allowParameterChanges(const QJsonObject &doc, QString *error) const
+{
+    if (m_adminUnlocked) return true;
+    const auto current = buildDocument();
+    const auto incoming = doc.value("platform").toObject();
+    const auto oldPlatform = current.value("platform").toObject();
+    const auto fit = doc.value("vision_hole_fit").toObject();
+    const auto clearance = QStringLiteral("safe_clearance_mm");
+    bool changed = fit.contains(clearance) && fit.value(clearance)!=current.value("vision_hole_fit").toObject().value(clearance);
+    for (auto it=oldPlatform.begin(); it!=oldPlatform.end(); ++it) {
+        if (incoming.contains(it.key())) changed = changed || incoming.value(it.key())!=it.value();
+        else if (it.key()=="air_pressure_mpa" || it.key()=="air_solenoid_frequency_hz")
+            changed = changed || (incoming.contains("travel_x_mm") && it.value().toDouble()>0);
+    }
+    if (changed && error) *error = QStringLiteral("请先解锁关键参数");
+    return !changed;
 }
 
 void ParameterPage::assessCurrentHole()
@@ -808,9 +975,11 @@ TaskManagementPage::TaskManagementPage(const PageFeedback &feedback, QWidget *pa
     : QWidget(parent)
 {
     auto *taskLayout = new QVBoxLayout(this);
-    taskLayout->addWidget(pageTitle(QStringLiteral("任务管理"), QStringLiteral("选择一条记录可恢复该任务。")));
+    taskLayout->addWidget(pageTitle(QStringLiteral("任务管理"),
+        QStringLiteral("任务按所属项目和模型解析状态关联显示；选择一条记录可恢复该任务。")));
     m_tasks = recordTable({QStringLiteral("任务编号"), QStringLiteral("项目"),
-                           QStringLiteral("板件编号"), QStringLiteral("结果来源")});
+                           QStringLiteral("板件编号"), QStringLiteral("模型解析"),
+                           QStringLiteral("结果来源")});
     taskLayout->addWidget(m_tasks, 1);
     auto *taskActions = new QHBoxLayout;
     auto *create = pageButton(QStringLiteral("新建任务"));
@@ -839,7 +1008,7 @@ ProjectManagementPage::ProjectManagementPage(const PageFeedback &feedback, QWidg
     QVBoxLayout *root = new QVBoxLayout(this);
     root->addWidget(pageTitle(
         QStringLiteral("项目管理"),
-        QStringLiteral("统一管理当前填胶项目的创建、保存与恢复。项目文件会保存图像、识别参数、蜂窝孔点位、路径和报告草稿。")));
+        QStringLiteral("统一管理当前填胶项目的创建、保存与恢复，并显示项目与任务、模型文件、模型解析之间的关联。项目文件会保存图像、识别参数、蜂窝孔点位、路径和报告草稿。")));
 
     QGroupBox *projectGroup = new QGroupBox(QStringLiteral("项目操作"));
     QVBoxLayout *projectLayout = new QVBoxLayout(projectGroup);
@@ -861,6 +1030,40 @@ ProjectManagementPage::ProjectManagementPage(const PageFeedback &feedback, QWidg
     actions->addStretch();
     projectLayout->addLayout(actions);
     root->addWidget(projectGroup);
+
+    QGroupBox *associationGroup = new QGroupBox(QStringLiteral("项目关联"));
+    QFormLayout *association = new QFormLayout(associationGroup);
+    m_nameEdit = new QLineEdit;
+    m_nameEdit->setMaxLength(100);
+    m_nameEdit->setPlaceholderText(QStringLiteral("未命名项目，可在此填写"));
+    m_nameEdit->setToolTip(QStringLiteral("项目名称会随项目保存，并显示在任务管理和主界面"));
+    m_projectIdValue = new QLabel;
+    m_taskValue = new QLabel;
+    m_boardValue = new QLabel;
+    m_modelValue = new QLabel;
+    m_parseValue = new QLabel;
+    for (auto *label : {m_projectIdValue, m_taskValue, m_boardValue, m_modelValue, m_parseValue}) {
+        label->setWordWrap(true);
+        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    }
+    association->addRow(QStringLiteral("项目名称："), m_nameEdit);
+    association->addRow(QStringLiteral("项目编号："), m_projectIdValue);
+    association->addRow(QStringLiteral("关联任务："), m_taskValue);
+    association->addRow(QStringLiteral("板件编号："), m_boardValue);
+    association->addRow(QStringLiteral("模型文件："), m_modelValue);
+    association->addRow(QStringLiteral("模型解析："), m_parseValue);
+
+    QHBoxLayout *links = new QHBoxLayout;
+    QPushButton *chooseModel = pageButton(QStringLiteral("选择模型文件"));
+    QPushButton *parse = pageButton(QStringLiteral("发起模型解析"));
+    QPushButton *importResult = pageButton(QStringLiteral("导入解析结果"));
+    QPushButton *tasks = pageButton(QStringLiteral("查看任务"));
+    QPushButton *dashboard = pageButton(QStringLiteral("返回主监控"));
+    for (auto *button : {chooseModel, parse, importResult, tasks, dashboard})
+        links->addWidget(button);
+    links->addStretch();
+    association->addRow(links);
+    root->addWidget(associationGroup);
     root->addStretch();
 
     connect(newButton, &QPushButton::clicked, this, [this]() {
@@ -878,6 +1081,43 @@ ProjectManagementPage::ProjectManagementPage(const PageFeedback &feedback, QWidg
     connect(exportFiles, &QPushButton::clicked, this, [this]() {
         if (fileExportRequested) fileExportRequested();
     });
+    connect(chooseModel, &QPushButton::clicked, this, [this]() {
+        if (chooseModelRequested) chooseModelRequested();
+    });
+    connect(parse, &QPushButton::clicked, this, [this]() {
+        if (parseRequested) parseRequested();
+    });
+    connect(importResult, &QPushButton::clicked, this, [this]() {
+        if (importResultRequested) importResultRequested();
+    });
+    connect(tasks, &QPushButton::clicked, this, [this]() {
+        if (taskPageRequested) taskPageRequested();
+    });
+    connect(dashboard, &QPushButton::clicked, this, [this]() {
+        if (dashboardRequested) dashboardRequested();
+    });
+    connect(m_nameEdit, &QLineEdit::editingFinished, this, [this]() {
+        if (projectNameChanged) projectNameChanged(m_nameEdit->text().trimmed());
+    });
+
+    setAssociation(QString(), QString(), QString(), QString(), QString(),
+                   QStringLiteral("未解析"));
+}
+
+void ProjectManagementPage::setAssociation(const QString &project, const QString &projectId,
+                                           const QString &task, const QString &board,
+                                           const QString &modelFile, const QString &parse)
+{
+    if (!m_nameEdit->hasFocus() && m_nameEdit->text() != project)
+        m_nameEdit->setText(project);
+    m_projectIdValue->setText(projectId.isEmpty() ? QStringLiteral("—") : projectId);
+    m_projectIdValue->setToolTip(projectId);
+    m_taskValue->setText(task.isEmpty() ? QStringLiteral("未生成") : task);
+    m_boardValue->setText(board.isEmpty() ? QStringLiteral("未填写") : board);
+    m_modelValue->setText(modelFile.isEmpty() ? QStringLiteral("未选择")
+                                              : QFileInfo(modelFile).fileName());
+    m_modelValue->setToolTip(modelFile);
+    m_parseValue->setText(parse.isEmpty() ? QStringLiteral("未解析") : parse);
 }
 
 void DataCenterPage::showEvent(QShowEvent *event)
@@ -918,6 +1158,7 @@ struct Operation {
     QDateTime end;
     double grams;
     QString source;
+    QString parse;
     QString filePath;
 };
 
@@ -947,8 +1188,17 @@ bool readOperationHistory(QWidget *owner, QList<Operation> *records)
             auto grams = report.value("actualGrams").toDouble(-1);
             if (!std::isfinite(grams) || grams < 0) grams = -1;
             const auto finished = start.isValid() && end >= start && !board.isEmpty() ? end : QDateTime();
+            QString parseText = QStringLiteral("未解析");
+            const auto parse = project.value("parse").toObject();
+            const auto parseStatus = parse.value("status").toString();
+            if (parseStatus == QStringLiteral("imported"))
+                parseText = QStringLiteral("已回传 %1 孔").arg(parse.value("pointCount").toInt(0));
+            else if (parseStatus == QStringLiteral("requested"))
+                parseText = QStringLiteral("已请求，等待回传");
+            else if (parseStatus == QStringLiteral("failed"))
+                parseText = QStringLiteral("解析失败");
             byTask.insert(task, {task, projectName, board, finished, grams,
-                report.value("source").toString(), file.fileName()});
+                report.value("source").toString(), parseText, file.fileName()});
         }
         auto sorted = byTask.values();
         std::sort(sorted.begin(), sorted.end(), [](const Operation &a, const Operation &b) {
@@ -960,13 +1210,36 @@ bool readOperationHistory(QWidget *owner, QList<Operation> *records)
 }
 } // namespace
 
+void TaskManagementPage::chooseTask(QWidget *owner, const QString &current)
+{
+    QList<Operation> records;
+    if (!readOperationHistory(owner, &records) || records.isEmpty()) return;
+    QStringList options;
+    int selected = 0;
+    for (const auto &record : records) {
+        if (record.task==current) selected = options.size();
+        QStringList parts{record.project,record.board,record.task};
+        parts.removeAll(QString());
+        options << parts.join(QStringLiteral("  /  "));
+    }
+    bool ok = false;
+    const auto choice = QInputDialog::getItem(owner, QStringLiteral("选择任务"),
+        QStringLiteral("项目 / 蜂窝板编号 / 任务"), options, selected, false, &ok);
+    const int index = options.indexOf(choice);
+    if (ok && index>=0 && records[index].task!=current && resumeRequested) {
+        const auto &record = records[index];
+        resumeRequested(record.filePath, record.task, record.board);
+    }
+}
+
 void TaskManagementPage::refreshTasks()
 {
     QList<Operation> records;
     if (!readOperationHistory(this, &records)) return;
     QVector<QStringList> tasks;
     for (const auto &record : records)
-        tasks.append(QStringList{record.task, record.project, record.board, record.source, record.filePath});
+        tasks.append(QStringList{record.task, record.project, record.board, record.parse,
+                                 record.source, record.filePath});
     static_cast<RecordModel *>(m_tasks->model())->replace(std::move(tasks));
 }
 

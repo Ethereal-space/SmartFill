@@ -4,12 +4,14 @@
 #include "WorkflowPages.h"
 #include "TrialLog.h"
 #include "FillReport.h"
+#include "ModelParseExchange.h"
 
 #include <QApplication>
 #include <QBuffer>
 #include <QImageReader>
 #include <QComboBox>
 #include <QFormLayout>
+#include <QCheckBox>
 #include <QJsonArray>
 #include <cmath>
 #include <limits>
@@ -25,6 +27,7 @@
 #include <QDateTime>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontMetrics>
 #include <QFrame>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -202,7 +205,8 @@ MainWindow::MainWindow(QWidget *parent)
       m_feedbackTimer(new QTimer(this)),
       m_platformWatchdog(new QTimer(this))
 {
-    setWindowTitle(QStringLiteral("蜂窝结构自动填胶控制与质量检测系统 — 试用版"));
+    setWindowTitle(QStringLiteral("蜂窝结构自动填胶控制与质量检测系统 — 试用版 %1")
+                       .arg(QCoreApplication::applicationVersion()));
     resize(1560, 960);
     setMinimumSize(1280, 780);
 
@@ -239,7 +243,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_pages->addWidget(dataPage);
     auto *taskPage = new TaskManagementPage(pageFeedback);
     taskPage->newTaskRequested = [this] {
-        if (!autosave(true)) return;
+        if (!canSwitchTask() || !autosave(true)) return;
         resetTaskContext();
         refreshWorkInfo();
         if (autosave()) showFeedback(QStringLiteral("已新建任务，可在报告中填写板件编号"));
@@ -253,6 +257,14 @@ MainWindow::MainWindow(QWidget *parent)
     projectPage->saveRequested = [this]() { handleAction(QStringLiteral("保存项目")); };
     projectPage->projectExportRequested = [this]() { exportProject(); };
     projectPage->fileExportRequested = [this]() { exportFiles(); };
+    projectPage->projectNameChanged = [this](const QString &name) { renameProject(name); };
+    projectPage->chooseModelRequested = [this]() { chooseModelFile(); };
+    projectPage->parseRequested = [this]() { requestModelParsing(); };
+    projectPage->importResultRequested = [this]() { importModelParseResultFile(); };
+    projectPage->taskPageRequested = [this]() {
+        if (autosave()) showPage(TaskManagement);
+    };
+    projectPage->dashboardRequested = [this]() { showPage(Dashboard); };
     m_pages->addWidget(projectPage);
     m_pages->addWidget(createStatusMonitorPage());
     m_pages->addWidget(taskPage);
@@ -275,36 +287,43 @@ MainWindow::MainWindow(QWidget *parent)
         addLog(QStringLiteral("填胶 PDF 报告已导出：") + path);
     };
     m_reportDialog->newReportRequested = [this] {
-        if (!autosave(true)) return;
+        if (!canSwitchTask() || !autosave(true)) return;
         resetTaskContext();
         refreshWorkInfo();
     };
+    m_parseTimer = new QTimer(this);
+    m_parseTimer->setInterval(2000);
+    connect(m_parseTimer, &QTimer::timeout, this, &MainWindow::pollModelParseResult);
+    m_parseTimer->start();
     setupTray();
     m_recoveryPending = QFile::exists(autosavePath()) && !loadProject(autosavePath());
+    if (!ModelParseExchange::isSafeProjectId(m_projectId))
+        m_projectId = QUuid::createUuid().toString(QUuid::Id128);
+    refreshWorkInfo();
     auto *saveTimer=new QTimer(this);saveTimer->setInterval(2000);
     connect(saveTimer, &QTimer::timeout, this, [this] { autosave(); });
     saveTimer->start();
-    connect(qApp, &QCoreApplication::aboutToQuit, this, [this] { autosave(); });
+    connect(qApp, &QCoreApplication::aboutToQuit, this, [this] {
+        closeCamera();
+        autosave();
+    });
 
     addLog(QStringLiteral("系统初始化完成，等待操作。"));
-    // 默认数据目录不可写时会自动改用其他目录，在此说明位置，便于查找任务与日志。
     const QString dataDir = QFileInfo(trialLogPath()).absolutePath();
-    if (QDir::cleanPath(dataDir) != QDir::cleanPath(smartFillPreferredDataDirectory())) {
-        addLog(QStringLiteral("默认数据目录不可写，本次使用：%1").arg(dataDir), QStringLiteral("WARN"));
-    }
+    if (QDir::cleanPath(dataDir) != QDir::cleanPath(smartFillPreferredDataDirectory()))
+        addStartupWarning(QStringLiteral("默认数据目录不可写，本次使用：%1").arg(dataDir));
 }
 
 void MainWindow::showPage(int index)
 {
     if (m_pages && index >= 0 && index < m_pages->count()) {
-        m_pages->setCurrentIndex(index);
+        m_pages->setCurrentIndex(index == Planning ? Dashboard : index);
     }
 }
 
 void MainWindow::addStartupWarning(const QString &text)
 {
-    if (text.isEmpty()) return;
-    addLog(text, QStringLiteral("WARN"));
+    if (!text.isEmpty()) addLog(text, QStringLiteral("WARN"));
 }
 
 void MainWindow::setupTray()
@@ -372,18 +391,23 @@ QWidget *MainWindow::createDashboardPage()
 
     QHBoxLayout *workLayout = new QHBoxLayout;
     workLayout->setSpacing(9);
-    workLayout->addWidget(createCameraPreview(), 37);
-    workLayout->addWidget(createVisionColumn(), 38);
-    workLayout->addWidget(createWorkInfoColumn(), 25);
+    workLayout->addWidget(createCameraPreview(), 27);
+    workLayout->addWidget(createVisionColumn(), 53);
+    workLayout->addWidget(createWorkInfoColumn(), 20);
     pageLayout->addLayout(workLayout, 1);
     pageLayout->addWidget(createLogPanel());
 
     auto *workflow = new QGroupBox(QStringLiteral("移动平台自动作业流程"));
     auto *actions = new QHBoxLayout(workflow);
     actions->setContentsMargins(8, 10, 8, 8);
+    m_chooseTask = createButton(QStringLiteral("选择任务"));
+    actions->addWidget(m_chooseTask);
     actions->addWidget(createButton(QStringLiteral("启动执行任务"), QStringLiteral("primary")));
-    actions->addWidget(createButton(QStringLiteral("暂停任务")));
+    m_pauseButton = createButton(QStringLiteral("暂停任务"));
+    actions->addWidget(m_pauseButton);
     actions->addWidget(createButton(QStringLiteral("停止任务")));
+    actions->addWidget(createButton(QStringLiteral("补填")));
+    actions->addWidget(createButton(QStringLiteral("清扫")));
     actions->addStretch();
     pageLayout->addWidget(workflow);
     return page;
@@ -414,9 +438,10 @@ QWidget *MainWindow::createHeader()
     m_feedbackLabel->setMinimumWidth(300);
     layout->addWidget(m_feedbackLabel);
 
-    QLabel *project = new QLabel(QStringLiteral("板件信息请在当前任务报告中填写"));
-    project->setObjectName(QStringLiteral("projectBadge"));
-    layout->addWidget(project);
+    m_projectBadge = new QLabel(QStringLiteral("项目：未命名项目 · 任务：未生成"));
+    m_projectBadge->setObjectName(QStringLiteral("projectBadge"));
+    m_projectBadge->setToolTip(QStringLiteral("当前项目、任务与模型解析的关联状态"));
+    layout->addWidget(m_projectBadge);
 
     m_clockLabel = new QLabel;
     m_clockLabel->setObjectName(QStringLiteral("clock"));
@@ -445,7 +470,6 @@ QWidget *MainWindow::createQuickToolbar()
     const QStringList actions = {
         QStringLiteral("主监控"),
         QStringLiteral("模型解析"),
-        QStringLiteral("区域与路径"),
         QStringLiteral("参数设置"),
         QStringLiteral("质量检测"),
         QStringLiteral("数据中心"), QStringLiteral("项目管理"),
@@ -483,9 +507,31 @@ QWidget *MainWindow::createCameraPreview()
     auto *group = new QGroupBox(QStringLiteral("相机窗口：填胶前蜂窝孔画面"));
     auto *layout = new QVBoxLayout(group);
     layout->setContentsMargins(8, 10, 8, 8);
+    auto *controls = new QGridLayout;
+    auto button = [&](const QString &text, int row, int col) {
+        auto *control = new QPushButton(text);
+        control->setProperty("role", QStringLiteral("mini"));
+        controls->addWidget(control, row, col);
+        return control;
+    };
+    m_openCamera = button(QStringLiteral("打开相机"), 0, 0);
+    m_takePhoto = button(QStringLiteral("拍照"), 0, 1);
+    m_closeCamera = button(QStringLiteral("关闭相机"), 0, 2);
+    m_recognize = button(QStringLiteral("识别蜂窝"), 1, 0);
+    auto *smaller = button(QStringLiteral("缩小"), 1, 1);
+    auto *larger = button(QStringLiteral("放大"), 1, 2);
+    layout->addLayout(controls);
     m_cameraCanvas = new BoardCanvas;
-    m_cameraCanvas->setPlaceholderText(QStringLiteral("等待填胶前图像"));
+    m_cameraCanvas->setMinimumSize(210, 180);
+    m_cameraCanvas->setPlaceholderText(QStringLiteral("等待移动平台相机画面"));
     layout->addWidget(m_cameraCanvas, 1);
+    connect(m_openCamera, &QPushButton::clicked, this, &MainWindow::openCamera);
+    connect(m_closeCamera, &QPushButton::clicked, this, &MainWindow::closeCamera);
+    connect(m_takePhoto, &QPushButton::clicked, this, &MainWindow::captureFrame);
+    connect(m_recognize, &QPushButton::clicked, this, &MainWindow::recognizeCapture);
+    connect(smaller, &QPushButton::clicked, this, [this] { m_cameraCanvas->zoomPartition(0.8); });
+    connect(larger, &QPushButton::clicked, this, [this] { m_cameraCanvas->zoomPartition(1.25); });
+    syncCameraButtons();
     return group;
 }
 
@@ -504,8 +550,7 @@ QWidget *MainWindow::createVisionColumn()
     QHBoxLayout *overallTools = new QHBoxLayout;
     const QStringList tools = {
         QStringLiteral("缩小"),
-        QStringLiteral("放大"), QStringLiteral("适应窗口"),
-        QStringLiteral("显示轨迹")
+        QStringLiteral("放大"), QStringLiteral("适应窗口")
     };
     for (const QString &tool : tools) {
         overallTools->addWidget(createButton(tool, QStringLiteral("mini")));
@@ -514,12 +559,60 @@ QWidget *MainWindow::createVisionColumn()
     overallLayout->addLayout(overallTools);
 
     m_overallCanvas = new BoardCanvas;
-    m_overallCanvas->setPlaceholderText(
-        QStringLiteral("等待外部孔位数据或打开已有项目"));
+    m_overallCanvas->setPlaceholderText(QStringLiteral("等待抓拍识别或打开已有项目"));
+    m_overallCanvas->setMinimumSize(340,180);
+    m_overallCanvas->setToolTip(QStringLiteral("右击图像位置可填写埋件编号"));
+    auto *layers = new QHBoxLayout;
+    const QStringList names{QStringLiteral("一级路径"), QStringLiteral("二级路径"),
+                            QStringLiteral("埋件编号"), QStringLiteral("蜂窝孔编号")};
+    for (int i=0; i<names.size(); ++i) {
+        auto *toggle = new QCheckBox(names[i]);
+        m_layers[i] = toggle;
+        toggle->setChecked(i<2);
+        layers->addWidget(toggle);
+        connect(toggle, &QCheckBox::toggled, this, [this,i](bool visible) {
+            m_overallCanvas->setLayerVisible(static_cast<BoardCanvas::Layer>(i),visible);
+        });
+    }
+    overallLayout->addLayout(layers);
+    m_routeActions = new QWidget;
+    auto *routeTools = new QHBoxLayout(m_routeActions);
+    routeTools->setContentsMargins(0,0,0,0);
+    m_routeLevel = new QComboBox;
+    m_routeLevel->addItems(names.mid(0,2));
+    m_routeLevel->setCurrentIndex(1);
+    routeTools->addWidget(m_routeLevel);
+    auto *plan = new QPushButton(QStringLiteral("手动规划"));
+    auto *modify = new QPushButton(QStringLiteral("修改路径"));
+    routeTools->addWidget(plan);
+    routeTools->addWidget(modify);
+    routeTools->addStretch();
+    overallLayout->addWidget(m_routeActions);
+    connect(plan,&QPushButton::clicked,this,[this] { startRouteEdit(false); });
+    connect(modify,&QPushButton::clicked,this,[this] { startRouteEdit(true); });
+    m_editActions = new QWidget;
+    auto *edits = new QHBoxLayout(m_editActions);
+    edits->setContentsMargins(0,0,0,0);
+    auto *undo = new QPushButton(QStringLiteral("撤回末点"));
+    auto *save = new QPushButton(QStringLiteral("保存路径"));
+    auto *cancel = new QPushButton(QStringLiteral("取消"));
+    for (auto *edit : {undo,save,cancel}) edits->addWidget(edit);
+    edits->addStretch();
+    overallLayout->addWidget(m_editActions);
+    m_editActions->hide();
+    connect(undo,&QPushButton::clicked,this,[this] {
+        if (!m_draftRoute.isEmpty()) m_draftRoute.removeLast();
+        m_swapIndex = -1;
+        updateRouteDraft();
+    });
+    connect(save,&QPushButton::clicked,this,[this] { finishRouteEdit(true); });
+    connect(cancel,&QPushButton::clicked,this,[this] { finishRouteEdit(false); });
+    connect(m_overallCanvas, &BoardCanvas::imageClicked, this, &MainWindow::routeClick);
     overallLayout->addWidget(m_overallCanvas, 1);
 
     m_overallFooter = new QLabel;
     m_overallFooter->setObjectName(QStringLiteral("viewFooter"));
+    m_overallFooter->setWordWrap(true);
     refreshPreviewFooter();
     overallLayout->addWidget(m_overallFooter);
     layout->addWidget(overallGroup, 1);
@@ -555,13 +648,18 @@ QWidget *MainWindow::createWorkInfoColumn()
     m_modelFileLabel = makeValue(QStringLiteral("未提供"));
     m_boardIdLabel = makeValue(QStringLiteral("未填写"));
     m_projectNameLabel = makeValue(QStringLiteral("未命名"));
-    for (auto *label : {m_modelFileLabel, m_boardIdLabel, m_projectNameLabel}) {
+    m_taskIdLabel = makeValue(QStringLiteral("未生成"));
+    m_parseLabel = makeValue(QStringLiteral("未解析"));
+    for (auto *label : {m_modelFileLabel, m_boardIdLabel, m_projectNameLabel, m_taskIdLabel,
+                        m_parseLabel}) {
         label->setWordWrap(true);
         label->setMinimumWidth(0);
     }
-    infoLayout->addRow(makeCaption(QStringLiteral("模型文件：")), m_modelFileLabel);
-    infoLayout->addRow(makeCaption(QStringLiteral("蜂窝板编号：")), m_boardIdLabel);
     infoLayout->addRow(makeCaption(QStringLiteral("当前项目名称：")), m_projectNameLabel);
+    infoLayout->addRow(makeCaption(QStringLiteral("关联任务：")), m_taskIdLabel);
+    infoLayout->addRow(makeCaption(QStringLiteral("蜂窝板编号：")), m_boardIdLabel);
+    infoLayout->addRow(makeCaption(QStringLiteral("模型文件：")), m_modelFileLabel);
+    infoLayout->addRow(makeCaption(QStringLiteral("模型解析：")), m_parseLabel);
     layout->addWidget(info);
 
     auto *statistics = new QGroupBox(QStringLiteral("当前任务统计"));
@@ -622,6 +720,12 @@ void MainWindow::updatePlatformFeedback(DeviceHealth health, const QJsonObject &
 
 void MainWindow::displayPlatformFeedback(DeviceHealth health, const QJsonObject &feedback)
 {
+    m_health = health;
+    if (health != DeviceHealth::Normal) {
+        m_taskState.clear();
+        m_pendingCommand.clear();
+        syncTaskButtons();
+    }
     const QString mode = feedback.value("operationMode").toString();
     const int modeIndex = m_mode->findData(mode);
     const bool connected = health != DeviceHealth::Disconnected;
@@ -670,6 +774,19 @@ void MainWindow::displayPlatformFeedback(DeviceHealth health, const QJsonObject 
     // Physical position belongs to the platform. Targets and counts belong to one task.
     if (feedback.contains("task") && (!m_reportDialog || feedback.value("task").toString() != m_reportDialog->taskId()))
         return;
+    if (health == DeviceHealth::Normal && m_reportDialog &&
+        feedback.value("task").toString() == m_reportDialog->taskId()) {
+        const auto state = feedback.value("taskState").toString();
+        if (state=="idle" || state=="running" || state=="paused" || state=="completed" || state=="stopped") {
+            m_taskState = state;
+            const bool acknowledged = feedback.value("ackCommand").toString()==m_pendingCommand ||
+                (m_pendingCommand=="pause" && state=="paused") ||
+                ((m_pendingCommand=="start" || m_pendingCommand=="resume") && state=="running") ||
+                (m_pendingCommand=="stop" && (state=="idle" || state=="stopped"));
+            if (acknowledged) m_pendingCommand.clear();
+            syncTaskButtons();
+        }
+    }
     const auto target = feedback.value("targetPositionMm").toArray();
     for (int axis = 0; axis < 3; ++axis)
         m_targetPosition[axis]->setText(positionText(target, axis));
@@ -697,6 +814,9 @@ void MainWindow::clearInsertProgress()
 
 void MainWindow::clearTaskFeedback()
 {
+    m_taskState.clear();
+    m_pendingCommand.clear();
+    syncTaskButtons();
     clearInsertProgress();
     for (int axis = 0; axis < 3; ++axis)
         m_targetPosition[axis]->setText(QStringLiteral("XYZ").mid(axis, 1) + QStringLiteral("：未采集"));
@@ -705,10 +825,302 @@ void MainWindow::clearTaskFeedback()
 void MainWindow::refreshWorkInfo()
 {
     const QString board = m_reportDialog->boardId().trimmed();
+    m_chooseTask->setToolTip(m_reportDialog->taskId());
+    m_chooseTask->setText(QStringLiteral("选择任务 · ") + (board.isEmpty() ? m_reportDialog->taskId().right(8) : board.left(14)));
+    const QString task = m_reportDialog->taskId().trimmed();
     m_boardIdLabel->setText(board.isEmpty() ? QStringLiteral("未填写") : board);
     m_projectNameLabel->setText(m_projectName.isEmpty() ? QStringLiteral("未命名") : m_projectName);
+    if (m_taskIdLabel) m_taskIdLabel->setText(task.isEmpty() ? QStringLiteral("未生成") : task);
     m_modelFileLabel->setText(m_modelFile.isEmpty() ? QStringLiteral("未提供") : QFileInfo(m_modelFile).fileName());
     m_modelFileLabel->setToolTip(m_modelFile);
+    if (m_parseLabel) {
+        m_parseLabel->setText(m_parseState.text());
+        m_parseLabel->setToolTip(m_parseState.message);
+    }
+    refreshAssociation();
+    if (m_projectBadge) {
+        const QString summary = QStringLiteral("项目：%1 · 任务：%2")
+            .arg(effectiveProjectName(), task.isEmpty() ? QStringLiteral("未生成") : task);
+        m_projectBadge->setText(m_projectBadge->fontMetrics().elidedText(summary, Qt::ElideMiddle, 360));
+        m_projectBadge->setToolTip(summary + QLatin1Char('\n') + m_parseState.text());
+    }
+}
+
+void MainWindow::refreshAssociation()
+{
+    if (!m_pages || !m_reportDialog || m_pages->count() <= int(Projects)) return;
+    auto *projectPage = static_cast<ProjectManagementPage *>(m_pages->widget(Projects));
+    projectPage->setAssociation(
+        m_projectName.trimmed(),
+        m_projectId.isEmpty() ? QStringLiteral("—") : m_projectId,
+        m_reportDialog->taskId().trimmed(),
+        m_reportDialog->boardId().trimmed(),
+        m_modelFile, m_parseState.text());
+}
+
+QString MainWindow::effectiveProjectName() const
+{
+    return m_projectName.trimmed().isEmpty() ? QStringLiteral("未命名项目")
+                                             : m_projectName.trimmed();
+}
+
+QString ModelParseState::text() const
+{
+    const auto readable = [](const QString &value) {
+        const auto parsed = QDateTime::fromString(value, Qt::ISODate);
+        return parsed.isValid() ? parsed.toLocalTime().toString(QStringLiteral("MM-dd HH:mm:ss"))
+                                : value;
+    };
+    if (status == QStringLiteral("requested")) {
+        return requestedAt.isEmpty()
+            ? QStringLiteral("已发送解析请求，等待回传")
+            : QStringLiteral("已发送解析请求（%1），等待回传").arg(readable(requestedAt));
+    }
+    if (status == QStringLiteral("imported")) {
+        return QStringLiteral("已回传 %1 个孔位%2").arg(pointCount)
+            .arg(completedAt.isEmpty() ? QString()
+                                       : QStringLiteral("（%1）").arg(readable(completedAt)));
+    }
+    if (status == QStringLiteral("failed"))
+        return message.isEmpty() ? QStringLiteral("解析失败")
+                                 : QStringLiteral("解析失败：") + message;
+    return QStringLiteral("未解析");
+}
+
+QJsonObject MainWindow::parseStateDocument() const
+{
+    return {{"status", m_parseState.status},
+            {"requestedAt", m_parseState.requestedAt},
+            {"completedAt", m_parseState.completedAt},
+            {"pointCount", m_parseState.pointCount},
+            {"message", m_parseState.message}};
+}
+
+void MainWindow::resetProjectAssociation()
+{
+    // A new project starts with its own identity so the project page and the
+    // request file agree before the next autosave.
+    m_projectId = QUuid::createUuid().toString(QUuid::Id128);
+    m_parseState = ModelParseState();
+    m_pendingResultSignature.clear();
+}
+
+void MainWindow::renameProject(const QString &name)
+{
+    const QString trimmed = name.trimmed();
+    if (trimmed == m_projectName) return;
+    m_projectName = trimmed;
+    refreshWorkInfo();
+    autosave();
+    showFeedback(trimmed.isEmpty() ? QStringLiteral("项目名称已清空")
+                                   : QStringLiteral("项目名称已更新：") + trimmed);
+    addLog(QStringLiteral("项目名称：") + (trimmed.isEmpty() ? QStringLiteral("未命名") : trimmed));
+}
+
+void MainWindow::chooseModelFile()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("选择模型文件"), QFileInfo(m_modelFile).absolutePath(),
+        QStringLiteral("模型与图纸 (*.json *.dxf *.dwg *.step *.stp *.igs *.iges *.png *.jpg *.jpeg *.bmp);;所有文件 (*)"));
+    if (path.isEmpty()) return;
+    if (!QFileInfo(path).isFile()) {
+        showFeedback(QStringLiteral("模型文件无法读取"), true);
+        return;
+    }
+    m_modelFile = path;
+    refreshWorkInfo();
+    showFeedback(QStringLiteral("已关联模型文件：") + QFileInfo(path).fileName());
+    addLog(QStringLiteral("项目关联模型文件：") + QDir::toNativeSeparators(path));
+    autosave();
+}
+
+void MainWindow::requestModelParsing()
+{
+    if (m_restoring) {
+        showFeedback(QStringLiteral("项目正在恢复，请稍后重新发起模型解析"), true);
+        return;
+    }
+    const bool connected = isSignalConnected(
+        QMetaMethod::fromSignal(&MainWindow::modelParsingRequested));
+    auto *planning = static_cast<PathPlanningPage *>(m_pages->widget(Planning));
+    const auto plan = planning->snapshot();
+    const QString imagePath = plan.value("imagePath").toString();
+    if (m_modelFile.trimmed().isEmpty() && imagePath.isEmpty()) {
+        // Keep the previous behaviour of opening the parser even when there is
+        // nothing to associate yet; only the automatic return path is skipped.
+        if (!connected) {
+            showFeedback(QStringLiteral("请先在“项目管理”选择模型文件，再发起模型解析"), true);
+            showPage(Projects);
+            return;
+        }
+        addLog(QStringLiteral("当前项目未关联模型文件，仅打开模型解析程序，结果需手动导入"),
+               QStringLiteral("WARN"));
+        showFeedback(QStringLiteral("当前项目未关联模型文件，仅打开解析程序；结果可手动导入"), true);
+        emit modelParsingRequested();
+        return;
+    }
+    if (!ModelParseExchange::isSafeProjectId(m_projectId))
+        m_projectId = QUuid::createUuid().toString(QUuid::Id128);
+
+    ModelParseExchange::Request request;
+    request.projectId = m_projectId;
+    request.projectName = effectiveProjectName();
+    request.task = m_reportDialog->taskId();
+    request.board = m_reportDialog->boardId().trimmed();
+    request.modelFile = m_modelFile.trimmed().isEmpty()
+        ? QString() : QFileInfo(m_modelFile).absoluteFilePath();
+    request.imagePath = imagePath.isEmpty() ? QString() : QFileInfo(imagePath).absoluteFilePath();
+    request.parameters = static_cast<ParameterPage *>(m_pages->widget(Parameters))->buildDocument();
+    request.requestedAt = QDateTime::currentDateTime().toString(Qt::ISODate);
+
+    // A leftover result from an earlier request must never be mistaken for the
+    // answer to this one.
+    QString error;
+    const QString resultPath = ModelParseExchange::resultPath(m_projectId);
+    if (QFileInfo::exists(resultPath) &&
+        !ModelParseExchange::archiveResult(resultPath, false, &error)) {
+        showFeedback(QStringLiteral("旧解析结果无法归档：") + error, true);
+        return;
+    }
+    error.clear();
+    if (!ModelParseExchange::writeRequest(request, &error)) {
+        showFeedback(QStringLiteral("模型解析请求写入失败：") + error, true);
+        return;
+    }
+
+    m_pendingResultSignature.clear();
+    m_parseState = ModelParseState();
+    m_parseState.status = QStringLiteral("requested");
+    m_parseState.requestedAt = request.requestedAt;
+    addLog(QStringLiteral("已关联项目“%1”、任务 %2，解析请求：%3；结果目录：%4")
+               .arg(effectiveProjectName(), request.task,
+                    QDir::toNativeSeparators(ModelParseExchange::requestPath(m_projectId)),
+                    QDir::toNativeSeparators(ModelParseExchange::resultsDirectory())));
+    refreshWorkInfo();
+    const bool saved = autosave();
+    if (connected) {
+        showFeedback(saved ? QStringLiteral("已向模型解析程序发送项目关联信息，等待结果回传")
+                           : QStringLiteral("已启动模型解析，但项目未能保存，重启后关联可能丢失"),
+                     !saved);
+        emit modelParsingRequested();
+    } else {
+        showFeedback(saved ? QStringLiteral("解析请求已保存；外部模型解析程序未接入，可手动导入结果")
+                           : QStringLiteral("解析请求已写入，但项目未能保存；可手动导入结果"),
+                     true);
+    }
+}
+
+bool MainWindow::importModelParseResult(const QString &path, QString *error)
+{
+    QString message;
+    const auto fail = [error](const QString &text) {
+        if (error) *error = text;
+        return false;
+    };
+    ModelParseExchange::Result result;
+    if (!ModelParseExchange::readResult(path, &result, &message))
+        return fail(message);
+    if (!m_projectId.isEmpty() && !result.projectId.isEmpty() &&
+        result.projectId != m_projectId)
+        return fail(QStringLiteral("解析结果属于其他项目"));
+    const QString task = m_reportDialog->taskId().trimmed();
+    if (!result.task.isEmpty() && result.task != task)
+        return fail(QStringLiteral("解析结果的任务编号与当前任务不一致"));
+    const QString board = m_reportDialog->boardId().trimmed();
+    if (!board.isEmpty() && !result.board.isEmpty() && result.board != board)
+        return fail(QStringLiteral("解析结果的板件编号与当前任务不一致"));
+    // A parser may echo the model file relative to its own result file.
+    QJsonObject holes = result.document;
+    const QString suppliedModel = holes.value("modelFile").toString().trimmed();
+    if (!suppliedModel.isEmpty() && QFileInfo(suppliedModel).isRelative()) {
+        const QString resolved = QFileInfo(path).absoluteDir().absoluteFilePath(suppliedModel);
+        if (QFileInfo(resolved).isFile()) holes["modelFile"] = resolved;
+    }
+    if (!applyHoleResult(holes, &message, false))
+        return fail(message);
+
+    const QString requestedAt =
+        m_parseState.status == QStringLiteral("requested") ? m_parseState.requestedAt : QString();
+    m_parseState = ModelParseState();
+    m_parseState.status = QStringLiteral("imported");
+    m_parseState.requestedAt = requestedAt;
+    m_parseState.completedAt = result.producedAt.isEmpty()
+        ? QDateTime::currentDateTime().toString(Qt::ISODate)
+        : result.producedAt;
+    m_parseState.pointCount = result.document.value("points").toArray().size();
+    return true;
+}
+
+void MainWindow::importModelParseResultFile()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("导入模型解析结果"), ModelParseExchange::resultsDirectory(),
+        QStringLiteral("模型解析结果 (*.json);;所有文件 (*)"));
+    if (path.isEmpty()) return;
+    QString error;
+    if (!importModelParseResult(path, &error)) {
+        showFeedback(QStringLiteral("模型解析结果未导入：") + error, true);
+        addLog(QStringLiteral("模型解析结果未导入：") + error, QStringLiteral("WARN"));
+        return;
+    }
+    refreshWorkInfo();
+    const bool saved = autosave();
+    const auto message = QStringLiteral("已导入模型解析结果：%1 个孔位")
+                             .arg(m_parseState.pointCount);
+    showFeedback(saved ? message : message + QStringLiteral("（项目未保存）"), !saved);
+    addLog(message);
+}
+
+void MainWindow::pollModelParseResult()
+{
+    if (m_restoring || m_parseImporting || m_recognizing || m_capturePending || m_editRoute ||
+        taskInProgress() || !m_parseState.pending() || m_projectId.isEmpty())
+        return;
+    const QString path = ModelParseExchange::resultPath(m_projectId);
+    const QFileInfo info(path);
+    if (!info.isFile()) return;
+    // Wait for one more period with an unchanged size and timestamp so that a
+    // half-written file is not rejected as invalid JSON.
+    const QString signature = QString::number(info.size()) + QLatin1Char(':') +
+                              QString::number(info.lastModified().toMSecsSinceEpoch());
+    if (signature != m_pendingResultSignature) {
+        m_pendingResultSignature = signature;
+        return;
+    }
+    // Importing reads the image through a nested event loop; guard against a
+    // second timer tick entering the same import.
+    QScopedValueRollback<bool> importing(m_parseImporting, true);
+    QString error;
+    if (importModelParseResult(path, &error)) {
+        // Persist the imported task before removing the result file, otherwise
+        // a crash in between would leave a pending request with no result.
+        refreshWorkInfo();
+        const bool saved = autosave();
+        if (saved) {
+            QString archiveError;
+            ModelParseExchange::archiveResult(path, true, &archiveError);
+        } else {
+            addLog(QStringLiteral("模型解析结果已导入，但项目未能保存；结果文件保留以便重启后重试"),
+                   QStringLiteral("WARN"));
+        }
+        const auto message = QStringLiteral("已接收模型解析结果：%1 个孔位")
+                                 .arg(m_parseState.pointCount);
+        showFeedback(saved ? message : message + QStringLiteral("（项目未保存）"), !saved);
+        addLog(message);
+        return;
+    }
+
+    m_pendingResultSignature.clear();
+    m_parseState.status = QStringLiteral("failed");
+    m_parseState.message = error;
+    refreshWorkInfo();
+    const bool saved = autosave();
+    if (saved) {
+        QString archiveError;
+        ModelParseExchange::archiveResult(path, false, &archiveError);
+    }
+    showFeedback(QStringLiteral("模型解析结果未接收：") + error, true);
+    addLog(QStringLiteral("模型解析结果未接收：") + error, QStringLiteral("WARN"));
 }
 
 QWidget *MainWindow::createLogPanel()
@@ -762,21 +1174,17 @@ void MainWindow::handleAction(const QString &action)
         return;
     }
     if (action == QStringLiteral("模型解析")) {
-        if (isSignalConnected(QMetaMethod::fromSignal(&MainWindow::modelParsingRequested))) {
-            emit modelParsingRequested();
-        } else {
-            showFeedback(QStringLiteral("外部模型解析模块尚未接入"), true);
-        }
+        requestModelParsing();
         return;
     }
     static const QStringList pageNames = {
         QStringLiteral("主监控"),
-        QStringLiteral("区域与路径"), QStringLiteral("参数设置"),
+        QString(), QStringLiteral("参数设置"),
         QStringLiteral("质量检测"), QStringLiteral("数据中心"), QStringLiteral("项目管理"),
         QStringLiteral("状态监控"), QStringLiteral("任务管理")
     };
     const int pageIndex = pageNames.indexOf(action);
-    if (pageIndex >= 0 && m_pages) {
+    if (pageIndex >= 0 && pageIndex != Planning && m_pages) {
         if (pageIndex == DataCenter) {
             if (!autosave()) return;
             static_cast<DataCenterPage *>(m_pages->widget(DataCenter))->showReports();
@@ -825,19 +1233,25 @@ void MainWindow::handleAction(const QString &action)
         }
         return;
     }
-    if (action == QStringLiteral("显示轨迹")) {
-        showPage(Planning);
+    if (action == QStringLiteral("选择任务")) {
+        if (canSwitchTask() && autosave(true))
+            static_cast<TaskManagementPage *>(m_pages->widget(TaskManagement))->chooseTask(this,m_reportDialog->taskId());
+        return;
+    }
+    if (action == QStringLiteral("补填") || action == QStringLiteral("清扫")) {
+        sendTaskCommand(action == QStringLiteral("补填") ? "refill" : "clean");
         return;
     }
     if (action == QStringLiteral("新建项目")) {
-        if (!autosave(true)) return;
+        if (!canSwitchTask() || !autosave(true)) return;
         resetTaskContext();
+        resetProjectAssociation();
         static_cast<PathPlanningPage *>(m_pages->widget(Planning))->clearPreview();
         m_modelFile.clear();
         m_projectName.clear();
         refreshWorkInfo();
-        showFeedback(QStringLiteral("已清空当前项目，等待孔位数据"));
-        addLog(QStringLiteral("新建空白项目，未指定板件编号。"));
+        showFeedback(QStringLiteral("已清空当前项目，等待模型解析或孔位数据"));
+        addLog(QStringLiteral("新建空白项目，未指定板件编号与模型文件。"));
         refreshHolePreview();
         return;
     }
@@ -851,17 +1265,18 @@ void MainWindow::handleAction(const QString &action)
     addLog(action + QStringLiteral("未下发实际指令。"), QStringLiteral("WARN"));
 }
 
-void MainWindow::startTask()
-{
- showFeedback(QStringLiteral("当前仅支持图像像素路径预览，标定及设备接口未接入，不能执行"),true);
-}
-
-void MainWindow::pauseTask(){showFeedback(QStringLiteral("控制接口尚未接入，未发送暂停指令"),true);}
-void MainWindow::stopTask(){showFeedback(QStringLiteral("控制接口尚未接入，未发送停止指令"),true);addLog(QStringLiteral("停止请求未发送：控制接口尚未接入"),QStringLiteral("WARN"));}
 bool MainWindow::acceptExternalHoleResult(const QJsonObject &result, QString *error)
 {
-    if (m_restoring) {
-        if (error) *error = QStringLiteral("项目正在恢复，请稍后重新传入孔位数据");
+    return applyHoleResult(result, error, true);
+}
+
+// restartTask is false when a model parse result updates the holes of the
+// project's current task. The task keeps its number and report draft instead of
+// being replaced by a fresh one.
+bool MainWindow::applyHoleResult(const QJsonObject &result, QString *error, bool restartTask)
+{
+    if (m_restoring || m_recognizing || m_capturePending || m_editRoute || taskInProgress()) {
+        if (error) *error = QStringLiteral("当前任务正在处理，请稍后传入孔位数据");
         return false;
     }
     QString message;
@@ -880,6 +1295,14 @@ bool MainWindow::acceptExternalHoleResult(const QJsonObject &result, QString *er
         QJsonObject input = planning->snapshot();
         for (const auto &key : {"imagePath", "points", "path"})
             input.insert(key, result.value(key));
+        for (const auto key : {"primaryPath","inserts","holeIds"}) {
+            if (result.contains(key)) input[key] = result.value(key);
+            else input.remove(key);
+        }
+        if (!modelParameters.isEmpty() && !parameters->allowParameterChanges(modelParameters,&message)) {
+            if (error) *error = message;
+            return false;
+        }
         const QString suppliedModel = result.value("modelFile").toString().trimmed();
         bool newTask = false;
         auto saveIfChanged = [&](const QImage &image, const RecognitionResult &preview) {
@@ -892,10 +1315,10 @@ bool MainWindow::acceptExternalHoleResult(const QJsonObject &result, QString *er
             return false;
         };
         if (planning->restore(input, &message, saveIfChanged)) {
-            if (newTask) resetTaskContext();
+            if (newTask && restartTask) resetTaskContext();
             if (!modelParameters.isEmpty())
                 parameters->applyDocument(modelParameters, &message);
-            if (newTask || !suppliedModel.isEmpty()) m_modelFile = suppliedModel;
+            if (!suppliedModel.isEmpty() || (newTask && restartTask)) m_modelFile = suppliedModel;
             refreshHolePreview();
             refreshWorkInfo();
             if (error) error->clear();
@@ -908,6 +1331,8 @@ bool MainWindow::acceptExternalHoleResult(const QJsonObject &result, QString *er
 
 void MainWindow::resetTaskContext()
 {
+    resetCamera();
+    refreshHolePreview();
     m_reportDialog->resetTask();
     m_lastResultDigest.clear();
     m_lastRejectedDigest.clear();
@@ -940,10 +1365,13 @@ void MainWindow::refreshHolePreview()
     auto *planning = static_cast<PathPlanningPage *>(m_pages->widget(Planning));
     const QImage image = planning->previewImage();
     const auto result = planning->previewResult();
-    m_cameraCanvas->setImageData(image);
-    m_overallCanvas->setImageData(image);
+    if (!m_cameraOpen && m_capture.isNull()) m_cameraCanvas->setImageData(image);
+    if (m_overallCanvas->image()!=image) m_overallCanvas->setImageData(image);
     m_overallCanvas->applyRecognition(result);
-    refreshPreviewFooter();
+    const auto plan = planning->snapshot();
+    m_overallCanvas->setAnnotations(plan.value("primaryPath").toArray(), plan.value("inserts").toArray(),
+                                    plan.value("holeIds").toArray());
+    finishRouteEdit(false);
 }
 
 void MainWindow::refreshPreviewFooter()
@@ -1152,6 +1580,11 @@ void MainWindow::applyStyle()
             padding: 2px 5px;
             selection-background-color: #7eabd0;
         }
+        QPushButton:disabled, QDoubleSpinBox:disabled {
+            color: #72777a;
+            background: #e3e3df;
+            border-color: #b5b8b8;
+        }
         QProgressBar {
             color: #202428;
             background: #f4f4f1;
@@ -1220,8 +1653,8 @@ bool MainWindow::autosave(bool verifyAssets)
             }
         }
     }
-    refreshWorkInfo();
     if (!saveProject(autosavePath(), false, verifyAssets)) return false;
+    refreshWorkInfo();
     receiveArchivedResult(inbox, resultName);
     return true;
 }
@@ -1335,10 +1768,16 @@ bool MainWindow::saveProject(const QString &path, bool exporting, bool verifyAss
         m_recoveryPending = false;
     }
     const QDir projectDir(QFileInfo(path).absolutePath());
-    const QString projectName = (automatic || exporting) ? m_projectName : QFileInfo(path).completeBaseName();
+    QString projectName = m_projectName.trimmed();
+    if (projectName.isEmpty() && !automatic && !exporting)
+        projectName = QFileInfo(path).completeBaseName();
+    if (!ModelParseExchange::isSafeProjectId(m_projectId))
+        m_projectId = QUuid::createUuid().toString(QUuid::Id128);
     auto report = m_reportDialog->snapshot();
     auto parameters = static_cast<ParameterPage *>(m_pages->widget(Parameters))->buildDocument();
-    QJsonObject document{{"schema", "smartfill-project-v1"}, {"projectName", projectName},
+    QJsonObject document{{"schema", "smartfill-project-v1"}, {"projectId", m_projectId},
+                         {"parse", parseStateDocument()},
+                         {"projectName", projectName},
                          {"modelFile", m_modelFile}, {"report", report},
                          {"parameters", parameters}, {"planning", plan}};
     QString historyPath;
@@ -1437,7 +1876,7 @@ bool MainWindow::saveProject(const QString &path, bool exporting, bool verifyAss
 
 bool MainWindow::loadProject(const QString &path, const QString &selectedTask, const QString &selectedBoard)
 {
-    if (m_restoring) return false;
+    if (m_restoring || !canSwitchTask()) return false;
     QScopedValueRollback<bool> restoring(m_restoring, true);
     QString error;
     const auto project = readProjectDocument(path, &error);
@@ -1493,9 +1932,20 @@ bool MainWindow::applySavedProject(const QJsonObject &project, const QString &pa
     auto *parameters = static_cast<ParameterPage *>(m_pages->widget(Parameters));
     auto *planning = static_cast<PathPlanningPage *>(m_pages->widget(Planning));
     const auto parameterData = project.value("parameters").toObject();
-    if (!reportCheck.restore(report, &error) || !parameters->applyDocument(parameterData, &error, true) ||
-        !planning->restore(plan, &error, {}, &cancelled)) return false;
+    if (!reportCheck.restore(report, &error) || !parameters->applyDocument(parameterData, &error, true))
+        return false;
+    const auto archiveDir = QFileInfo(autosavePath()).absoluteDir();
+    const auto archivePath = taskArchivePath(archiveDir, report.value("task").toString());
+    const bool fromArchive = projectFile.absoluteFilePath()==autosavePath() ||
+                             projectFile.absoluteFilePath()==archivePath;
+    if (!fromArchive && !parameters->allowParameterChanges(parameterData,&error)) {
+        if (!parameters->unlockParameters()) return false;
+        parameters->lockParameters();
+        error.clear();
+    }
+    if (!planning->restore(plan, &error, {}, &cancelled)) return false;
 
+    resetCamera();
     parameters->applyDocument(parameterData, &error);
     m_reportDialog->restore(report, &error);
     static_cast<QualityPage *>(m_pages->widget(Quality))->setImages({}, {});
@@ -1506,6 +1956,23 @@ bool MainWindow::applySavedProject(const QJsonObject &project, const QString &pa
     }
     m_projectName = project.value("projectName").toString();
     if (m_projectName.isEmpty() && path != autosavePath()) m_projectName = projectFile.completeBaseName();
+    m_projectId = project.value("projectId").toString();
+    const bool hadProjectId = ModelParseExchange::isSafeProjectId(m_projectId);
+    if (!hadProjectId) m_projectId = QUuid::createUuid().toString(QUuid::Id128);
+    m_parseState = ModelParseState();
+    const auto parse = project.value("parse").toObject();
+    const auto parseStatus = parse.value("status").toString();
+    if (parseStatus == QStringLiteral("requested") || parseStatus == QStringLiteral("imported") ||
+        parseStatus == QStringLiteral("failed")) {
+        m_parseState.status = parseStatus;
+        m_parseState.requestedAt = parse.value("requestedAt").toString();
+        m_parseState.completedAt = parse.value("completedAt").toString();
+        m_parseState.pointCount = parse.value("pointCount").toInt(0);
+        m_parseState.message = parse.value("message").toString();
+    }
+    // A pending request cannot be resumed without its exchange file name.
+    if (m_parseState.pending() && !hadProjectId) m_parseState = ModelParseState();
+    m_pendingResultSignature.clear();
     clearTaskFeedback();
     refreshWorkInfo();
     refreshHolePreview();
