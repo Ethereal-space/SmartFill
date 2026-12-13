@@ -339,6 +339,10 @@ void MainWindow::setupTray()
     menu->addSeparator();
     QAction *exitAction = menu->addAction(QStringLiteral("退出程序"));
     connect(exitAction, &QAction::triggered, this, [this]() {
+        if (!canSwitchTask()) {
+            restoreFromTray();
+            return;
+        }
         if (!autosave(true)) {
             restoreFromTray();
             return;
@@ -375,7 +379,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
         }
         return;
     }
-    if (!autosave(true)) {
+    if (!canSwitchTask() || !autosave(true)) {
         event->ignore();
         return;
     }
@@ -722,8 +726,9 @@ void MainWindow::displayPlatformFeedback(DeviceHealth health, const QJsonObject 
 {
     m_health = health;
     if (health != DeviceHealth::Normal) {
-        m_taskState.clear();
+        m_taskState = taskInProgress() ? QStringLiteral("unknown") : QString();
         m_pendingCommand.clear();
+        if (m_commandTimer) m_commandTimer->stop();
         syncTaskButtons();
     }
     const QString mode = feedback.value("operationMode").toString();
@@ -768,7 +773,7 @@ void MainWindow::displayPlatformFeedback(DeviceHealth health, const QJsonObject 
     for (int axis = 0; axis < 3; ++axis)
         m_actualPosition[axis]->setText(positionText(actual, axis));
     if (health == DeviceHealth::Disconnected) {
-        clearTaskFeedback();
+        clearTaskFeedback(true);
         return;
     }
     // Physical position belongs to the platform. Targets and counts belong to one task.
@@ -812,10 +817,11 @@ void MainWindow::clearInsertProgress()
     m_currentInsertLabel->setText(QStringLiteral("未采集"));
 }
 
-void MainWindow::clearTaskFeedback()
+void MainWindow::clearTaskFeedback(bool preserveActiveTask)
 {
-    m_taskState.clear();
+    m_taskState = preserveActiveTask && taskInProgress() ? QStringLiteral("unknown") : QString();
     m_pendingCommand.clear();
+    if (m_commandTimer) m_commandTimer->stop();
     syncTaskButtons();
     clearInsertProgress();
     for (int axis = 0; axis < 3; ++axis)
@@ -1029,6 +1035,11 @@ bool MainWindow::importModelParseResult(const QString &path, QString *error)
     const QString board = m_reportDialog->boardId().trimmed();
     if (!board.isEmpty() && !result.board.isEmpty() && result.board != board)
         return fail(QStringLiteral("解析结果的板件编号与当前任务不一致"));
+    if (m_parseImporting &&
+        (result.document.value("schema") != QStringLiteral("smartfill-model-result-v1") ||
+         result.projectId != m_projectId || result.task != task ||
+         (!board.isEmpty() && result.board != board)))
+        return fail(QStringLiteral("自动回传必须提供匹配的项目、任务及板件编号"));
     // A parser may echo the model file relative to its own result file.
     QJsonObject holes = result.document;
     const QString suppliedModel = holes.value("modelFile").toString().trimmed();
@@ -1091,6 +1102,7 @@ void MainWindow::pollModelParseResult()
     // second timer tick entering the same import.
     QScopedValueRollback<bool> importing(m_parseImporting, true);
     QString error;
+    const ModelParseState requestedState = m_parseState;
     if (importModelParseResult(path, &error)) {
         // Persist the imported task before removing the result file, otherwise
         // a crash in between would leave a pending request with no result.
@@ -1100,6 +1112,8 @@ void MainWindow::pollModelParseResult()
             QString archiveError;
             ModelParseExchange::archiveResult(path, true, &archiveError);
         } else {
+            m_parseState = requestedState;
+            refreshWorkInfo();
             addLog(QStringLiteral("模型解析结果已导入，但项目未能保存；结果文件保留以便重启后重试"),
                    QStringLiteral("WARN"));
         }

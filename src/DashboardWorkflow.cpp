@@ -395,13 +395,15 @@ void MainWindow::startTask()
 
 bool MainWindow::taskInProgress() const
 {
-    return m_taskState=="running" || m_taskState=="paused" || !m_pendingCommand.isEmpty();
+    return m_taskState=="running" || m_taskState=="paused" || m_taskState=="unknown" ||
+           !m_pendingCommand.isEmpty();
 }
 
 bool MainWindow::canSwitchTask()
 {
-    if (!taskInProgress() && !m_recognizing && !m_editRoute) return true;
-    showFeedback(QStringLiteral("请先结束当前作业或完成编辑，再切换任务"),true);
+    if (!taskInProgress() && !m_recognizing && !m_editRoute && !m_restoring && !m_parseImporting)
+        return true;
+    showFeedback(QStringLiteral("请先结束当前作业，或等待数据处理和编辑完成"),true);
     return false;
 }
 
@@ -448,7 +450,7 @@ void MainWindow::sendTaskCommand(const QString &command)
         connect(m_commandTimer,&QTimer::timeout,this,[this] {
             if (m_pendingCommand.isEmpty()) return;
             m_pendingCommand.clear();
-            m_taskState.clear();
+            m_taskState = QStringLiteral("unknown");
             syncTaskButtons();
             showFeedback(QStringLiteral("设备尚未确认指令，请核对移动平台状态"),true);
         });

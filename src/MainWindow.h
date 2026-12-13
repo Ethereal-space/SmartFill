@@ -140,7 +140,7 @@ private:
     QString effectiveProjectName() const;
     QJsonObject parseStateDocument() const;
     void clearInsertProgress();
-    void clearTaskFeedback();
+    void clearTaskFeedback(bool preserveActiveTask = false);
     void displayPlatformFeedback(DeviceHealth health, const QJsonObject &feedback);
 
     bool m_cameraOpen = false, m_recognizing = false, m_frozen = false, m_capturePending = false;

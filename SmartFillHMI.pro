@@ -3,7 +3,7 @@ QT += core gui widgets concurrent network
 CONFIG += c++11 warn_on
 TEMPLATE = app
 TARGET = SmartFillHMI
-VERSION = 0.7.1
+VERSION = 0.7.2
 DEFINES += SMARTFILL_VERSION=$$VERSION
 
 INCLUDEPATH += $$PWD/src
