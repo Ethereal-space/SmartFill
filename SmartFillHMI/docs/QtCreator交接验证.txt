@@ -1,0 +1,13 @@
+Qt Creator 交接版 v0.11.0 验证记录
+
+Windows x64 / Qt 6.12.0 / MinGW 13.1
+1. 在 D:/chatgpt/SmartFillHMI_交接版_v0.11.0 的中文路径环境中，用 SmartFillHMI.pro 配置 qmake 独立构建目录。
+2. 修正原绝对资源输出路径后，qmake + mingw32-make Release 构建成功。输出 bin/SmartFillHMI.exe。
+3. Windows CAM 解析程序和演示 IGS 已由构建后命令自动复制，SHA-256 与源文件一致。
+4. 新编译的上位机实际启动，导入 CAM V3.0 完整示例，识别10区域、38选中埋件，保存项目成功。
+5. 将同一qmake构建后的EXE部署到项目bin，去除开发环境Qt路径后再次启动验证。程序退出码0，完整规划和项目数据读取通过。
+6. src 中本次交接的功能源码与上一轮 v0.11.0 源码逐文件比对一致。上一轮的通信、运动仿真和红绿进度逻辑完整保留。
+7. Qt Creator 的入口为根目录 SmartFillHMI.pro，可由本机Qt Creator启动脚本或 IDE 文件菜单打开。接收人需选择自己的 Qt Kit。
+8. 麒麟 Qt 5.12.12 为兼容目标，现场编译验证仍需在该设备完成。
+
+交接目录内未包含本次测试构建缓存。Qt Creator 自行生成新构建目录。

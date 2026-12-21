@@ -1,0 +1,1889 @@
+--- 0.7.2/CMakeLists.txt
++++ 0.11.0/CMakeLists.txt
+@@ -0,0 +1,24 @@
++cmake_minimum_required(VERSION 3.16)
++if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
++    project(SmartFillHMI LANGUAGES CXX)
++    set(CMAKE_CXX_STANDARD 17)
++    set(CMAKE_AUTOMOC ON)
++    find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets Concurrent Network)
++    find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Concurrent Network)
++endif()
++add_library(smartfill_ui STATIC
++    src/MainWindow.cpp src/MainWindow.h src/DashboardWorkflow.cpp
++    src/ModelParser.cpp src/ModelParseExchange.cpp
++    src/CamPlan.cpp src/CamPlanImport.cpp src/BoardCanvas.cpp src/BoardCanvas.h
++    src/WorkflowPages.cpp src/WorkflowPages.h src/FillReport.cpp src/FillReport.h
++    src/TcpDataClient.cpp src/TcpDataClient.h
++    src/FillSimulationClient.cpp src/FillSimulationClient.h src/TcpIntegrationUi.cpp
++)
++target_include_directories(smartfill_ui PUBLIC src)
++target_link_libraries(smartfill_ui PUBLIC Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Concurrent Qt${QT_VERSION_MAJOR}::Network)
++if(MSVC)
++    target_compile_options(smartfill_ui PUBLIC /utf-8)
++endif()
++add_executable(SmartFillHMI WIN32 src/main.cpp)
++target_compile_definitions(SmartFillHMI PRIVATE SMARTFILL_VERSION=0.11.0)
++target_link_libraries(SmartFillHMI PRIVATE smartfill_ui)
+--- 0.7.2/SmartFillHMI.pro
++++ 0.11.0/SmartFillHMI.pro
+@@ -1,9 +1,9 @@
+ QT += core gui widgets concurrent network
+ 
+-CONFIG += c++11 warn_on
++CONFIG += c++17 warn_on
+ TEMPLATE = app
+ TARGET = SmartFillHMI
+-VERSION = 0.7.2
++VERSION = 0.11.0
+ DEFINES += SMARTFILL_VERSION=$$VERSION
+ 
+ INCLUDEPATH += $$PWD/src
+@@ -16,6 +16,11 @@
+     src/DashboardWorkflow.cpp \
+     src/BoardCanvas.cpp \
+     src/WorkflowPages.cpp \
++    src/CamPlan.cpp \
++    src/CamPlanImport.cpp \
++    src/TcpDataClient.cpp \
++    src/FillSimulationClient.cpp \
++    src/TcpIntegrationUi.cpp \
+     src/FillReport.cpp
+ 
+ HEADERS += \
+@@ -25,15 +30,19 @@
+     src/MainWindow.h \
+     src/BoardCanvas.h \
+     src/WorkflowPages.h \
++    src/CamPlan.h \
++    src/EthernetProtocol.h \
++    src/TcpDataClient.h \
++    src/FillSimulationClient.h \
+     src/FillReport.h
+ 
+ RESOURCES += \
+     resources.qrc
+ 
+-DESTDIR = $$PWD/bin
+-OBJECTS_DIR = $$PWD/build/obj
+-MOC_DIR = $$PWD/build/moc
+-RCC_DIR = $$PWD/build/rcc
++DESTDIR = $$OUT_PWD/bin
++OBJECTS_DIR = $$OUT_PWD/build/obj
++MOC_DIR = $$OUT_PWD/build/moc
++RCC_DIR = $$OUT_PWD/build/rcc
+ 
+ win32-msvc* {
+     QMAKE_CXXFLAGS += /utf-8
+--- 0.7.2/src/BoardCanvas.cpp
++++ 0.11.0/src/BoardCanvas.cpp
+@@ -1,5 +1,10 @@
+ #include "BoardCanvas.h"
+ #include <QPainter>
++#include <QWheelEvent>
++#include <QDialog>
++#include <QVBoxLayout>
++#include <QFontMetricsF>
++#include <cmath>
+ #include <QMouseEvent>
+ #include <QJsonObject>
+ #include <QImageReader>
+@@ -7,7 +12,7 @@
+ #include <QBitArray>
+ #include <algorithm>
+ BoardCanvas::BoardCanvas(QWidget *parent):QWidget(parent) {setMinimumSize(420,240);}
+-void BoardCanvas::resetBoard() {m_image=QImage();m_points.clear();m_path.clear();m_zoom=1;m_error.clear();m_primary.clear();m_inserts={};m_holeIds={};endDraft();}
++void BoardCanvas::resetBoard() {m_camPlan=CamPlan();m_camRoutesVisible=true;m_pan={};m_panning=false;resetCamProgress();m_image=QImage();m_points.clear();m_path.clear();m_zoom=1;m_error.clear();m_primary.clear();m_inserts={};m_holeIds={};endDraft();}
+ bool BoardCanvas::showExtractedRegion(const QString &path) {
+  resetBoard();
+  m_image = readImage(path, &m_error);
+@@ -93,8 +98,8 @@
+ bool BoardCanvas::recognize(int t,int lo,int hi){auto r=analyze(m_image,t,lo,hi,std::make_shared<RecognitionControl>());applyRecognition(r);return r.error.isEmpty();}
+ bool BoardCanvas::planPartitionPaths(){return hasPath();}
+ double BoardCanvas::pathLength() const {double n=0;for(int i=1;i<m_path.size();++i)n+=QLineF(m_path[i-1],m_path[i]).length();return n;}
+-bool BoardCanvas::zoomPartition(qreal factor) {if(m_image.isNull())return false;m_zoom=qBound(0.5,m_zoom*factor,4.0);update();return true;}
+-bool BoardCanvas::resetPartitionZoom(){m_zoom=1;update();return !m_image.isNull();}
++bool BoardCanvas::zoomPartition(qreal factor) {if(m_image.isNull()&&!hasCamPlan())return false;m_zoom=qBound(0.5,m_zoom*factor,4.0);update();return true;}
++bool BoardCanvas::resetPartitionZoom(){m_zoom=1;m_pan={};update();return !m_image.isNull()||hasCamPlan();}
+ double BoardCanvas::displayScale() const
+ {
+     if (m_image.isNull()) return 1;
+@@ -111,6 +116,7 @@
+ 
+ void BoardCanvas::mousePressEvent(QMouseEvent *event)
+ {
++    if(hasCamPlan() && event->button()==Qt::LeftButton){m_panning=true;m_lastMouse=event->localPos();setCursor(Qt::ClosedHandCursor);event->accept();return;}
+     if (m_image.isNull()) return;
+     const auto pixel = imageTransform().inverted().map(event->localPos());
+     if (pixel.x()>=0 && pixel.y()>=0 && pixel.x()<m_image.width() && pixel.y()<m_image.height())
+@@ -156,6 +162,7 @@
+     QPainter painter(this);
+     painter.fillRect(rect(), QColor("#f7f7f5"));
+     painter.setRenderHint(QPainter::Antialiasing);
++    if(hasCamPlan()){paintCamPlan(painter);return;}
+     if (m_image.isNull()) {
+         painter.setPen(Qt::gray);
+         painter.drawText(rect(), Qt::AlignCenter, m_placeholder);
+@@ -211,3 +218,181 @@
+         label(pos+QPointF(4,-18), QString::number(i+1), Qt::darkGreen);
+     }
+ }
++
++
++void BoardCanvas::setCamPlan(const CamPlan &plan){
++    resetBoard();m_camPlan=plan;update();
++}
++void BoardCanvas::resetCamProgress(){
++    m_trace.clear();m_filled.clear();m_haveNozzle=false;update();emit camAnimationChanged();
++}
++void BoardCanvas::clearCamNozzle(){
++    m_haveNozzle=false;update();emit camAnimationChanged();
++}
++void BoardCanvas::markCamFilled(const QString &id){
++    if(!hasCamPlan())return;
++    m_filled.insert(id);update();emit camAnimationChanged();
++}
++void BoardCanvas::updateCamNozzle(const QJsonArray &xyz,bool record){
++    if(!hasCamPlan() || xyz.size()!=3)return;
++    for(const auto &v:xyz)if(!v.isDouble()||!std::isfinite(v.toDouble()))return;
++    m_nozzle={xyz[0].toDouble(),xyz[1].toDouble(),xyz[2].toDouble()};m_haveNozzle=true;
++    const auto dist=[](const CamPoint &a,const CamPoint &b){const double x=a.x-b.x,y=a.y-b.y,z=a.z-b.z;return std::sqrt(x*x+y*y+z*z);};
++    if(record && (m_trace.isEmpty() || dist(m_trace.last(),m_nozzle)>0.0005)){
++        // Merge collinear feedback samples while preserving corners and reversals.
++        if(m_trace.size()>1){
++            const auto a=m_trace[m_trace.size()-2],b=m_trace.last();
++            const double ab=dist(a,b),bc=dist(b,m_nozzle),ac=dist(a,m_nozzle);
++            if(ab+bc-ac<0.00005 && ac>ab) m_trace.last()=m_nozzle;
++            else m_trace.append(m_nozzle);
++        }else m_trace.append(m_nozzle);
++    }
++    update();emit camAnimationChanged();
++}
++void BoardCanvas::paintCamPlan(QPainter &p) {
++ p.fillRect(rect(),QColor("#10172a"));
++ auto bounds=m_camPlan.displayBounds();
++ // Include the first actual position so the approach from outside the board is visible.
++ if(!m_trace.isEmpty()) {
++  const auto start=m_camPlan.project(m_trace.first());
++  bounds=bounds.united(QRectF(start-QPointF(1,1),QSizeF(2,2)));
++ }
++ if(m_haveNozzle) {
++  const auto q=m_camPlan.project(m_nozzle);
++  bounds=bounds.united(QRectF(q-QPointF(1,1),QSizeF(2,2)));
++ }
++ const double scale=qMin(qMax(1,width()-86)/bounds.width(),qMax(1,height()-82)/bounds.height())*m_zoom;
++ const auto center=bounds.center();
++ auto map=[&](const CamPoint &v){const auto q=m_camPlan.project(v);return QPointF(width()/2.0+(q.x()-center.x())*scale+m_pan.x(),height()/2.0-(q.y()-center.y())*scale+m_pan.y());};
++ auto anchor=[&](const CamZone &z){if(m_camPlan.scanMode=="PLAN_B")for(const auto &i:z.inserts)if(i.selected)return map(i.center);return map(z.entry);};
++ auto badgePosition=[&](const CamZone &z){
++  const QPointF original=anchor(z);
++  const auto available=[&](const QPointF &position){
++   for(const auto &i:z.inserts)if(QLineF(position,map(i.center)).length()<13)return false;
++   return true;
++  };
++  if(available(original))return original;
++  for(const QPointF &offset:{QPointF(0,-18),QPointF(18,0),QPointF(-18,0),QPointF(0,18),QPointF(0,-30),QPointF(30,0)})
++   if(available(original+offset))return original+offset;
++  return original+QPointF(0,-30);
++ };
++ const auto bc=map(m_camPlan.boardCenter), size=m_camPlan.project(m_camPlan.boardSize)*scale;
++ const QRectF board(bc.x()-size.x()/2,bc.y()-size.y()/2,size.x(),size.y());
++ p.setPen(QPen(QColor("#65a5ff"),1.5));p.setBrush(QColor("#172653"));p.drawRect(board);
++ for(const auto &m:m_camPlan.markers){
++  p.setBrush(Qt::NoBrush);p.setPen(QPen(QColor(m.small?"#ff3f65":"#26c9ff"),1.5));
++  p.drawEllipse(map(m.center),m.radius*scale,m.radius*scale);
++ }
++ QVector<QPointF> entries;
++ for(const auto &z:m_camPlan.zones){
++  bool active=false;for(const auto &i:z.inserts)if(i.selected)active=true;
++  if(!active)continue;
++  entries.append(anchor(z));
++  if(z.type.contains("VIRTUAL") && z.diameter>0){p.setPen(QPen(QColor("#ffb800"),1.5,Qt::DashLine));p.setBrush(Qt::NoBrush);p.drawEllipse(map(z.entry),z.diameter*scale/2,z.diameter*scale/2);}
++ }
++ if(m_camRoutesVisible){
++  p.setPen(QPen(QColor("#13d25a"),2));
++  for(int i=1;i<entries.size();++i){
++   const QLineF edge(entries[i-1],entries[i]);p.drawLine(edge);
++   if(edge.length()>24){const auto mid=edge.pointAt(.54);const auto unit=(edge.p2()-edge.p1())/edge.length();const QPointF side(-unit.y(),unit.x());p.drawLine(mid,mid-unit*8+side*4);p.drawLine(mid,mid-unit*8-side*4);}
++  }
++ }
++ if(m_trace.size()>1){
++  QPolygonF walked;
++  for(const auto &point:m_trace) walked << map(point);
++  p.setBrush(Qt::NoBrush);
++  p.setPen(QPen(QColor("#21e5ff"),2.6,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
++  p.drawPolyline(walked);
++ }
++ QFont label=p.font();label.setPointSize(8);p.setFont(label);
++ QVector<QRectF> occupied;
++ struct Caption {QPointF position;QString text;bool selected;};
++ QVector<Caption> captions;
++ for(const auto &z:m_camPlan.zones){
++  bool active=false;for(const auto &i:z.inserts){if(i.selected)active=true;occupied.append(QRectF(map(i.center)-QPointF(5,5),QSizeF(10,10)));}
++  if(active)occupied.append(QRectF(badgePosition(z)-QPointF(14,14),QSizeF(28,28)));
++ }
++ for(const auto &z:m_camPlan.zones){
++  QVector<const CamInsert*> selected;for(const auto &i:z.inserts)if(i.selected)selected.append(&i);
++  if(m_camRoutesVisible){p.setPen(QPen(QColor("#b1bcd8"),1,Qt::DotLine));for(int i=1;i<selected.size();++i)p.drawLine(map(selected[i-1]->center),map(selected[i]->center));}
++  for(const auto &i:z.inserts){
++   const auto q=map(i.center);p.setPen(QPen(QColor("#e6eaff"),.8));
++   p.setBrush(!i.selected?QColor("#64748b"):(m_filled.contains(i.id)?QColor("#31e576"):QColor("#ff5252")));p.drawEllipse(q,4,4);
++   captions.append({q,i.id,i.selected});
++  }
++  if(selected.isEmpty())continue;
++  const auto q=badgePosition(z);
++  if(q!=anchor(z)){p.setPen(QPen(QColor("#6da88a"),1,Qt::DotLine));p.drawLine(anchor(z),q);}
++  p.setPen(QPen(Qt::white,1.2));p.setBrush(QColor("#10a54c"));p.drawEllipse(q,10,10);
++  QFont f=label;f.setPointSize(9);f.setBold(true);p.setFont(f);p.setPen(Qt::white);p.drawText(QRectF(q-QPointF(13,13),QSizeF(26,26)),Qt::AlignCenter,QString::number(z.id));p.setFont(label);
++ }
++ // Place labels in free screen space rather than piling them on nearby markers.
++ const QFontMetricsF metrics(label);
++ for(const auto &caption:captions){
++  const double w=metrics.horizontalAdvance(caption.text)+4,h=metrics.height()+2;
++  QRectF chosen;bool found=false;
++  for(double gap:{6.0,16.0,30.0,48.0,70.0}){
++   const QVector<QPointF> offsets{{gap,-h-gap},{-w-gap,-h-gap},{gap,gap},{-w-gap,gap},{gap,-h/2},{-w-gap,-h/2},{-w/2,-h-gap},{-w/2,gap}};
++   for(const auto &offset:offsets){
++    const QRectF candidate(caption.position+offset,QSizeF(w,h));
++    if(!QRectF(4,27,width()-8,height()-53).contains(candidate))continue;
++    bool conflict=false;for(const auto &other:occupied)if(candidate.intersects(other)){conflict=true;break;}
++    if(!conflict){chosen=candidate;found=true;break;}
++   }
++   if(found)break;
++  }
++  if(!found)chosen=QRectF(caption.position+QPointF(6,-h-6),QSizeF(w,h));
++  occupied.append(chosen.adjusted(-2,-1,2,1));
++  if(QLineF(caption.position,chosen.center()).length()>22){p.setPen(QPen(QColor("#7084aa"),.7));p.drawLine(caption.position,chosen.center());}
++  p.fillRect(chosen,QColor("#172653"));p.setPen(caption.selected?QColor("#ffe436"):QColor("#97a6bf"));p.drawText(chosen,Qt::AlignCenter,caption.text);
++ }
++ // Repaint selected points on top of badges where geometry overlaps.
++ for(const auto &z:m_camPlan.zones) for(const auto &i:z.inserts) if(i.selected){
++  p.setPen(QPen(QColor("#f0f4ff"),0.9));
++  p.setBrush(QColor(m_filled.contains(i.id)?"#31e576":"#ff5252"));
++  const QPointF q=map(i.center);p.drawEllipse(q,3.8,3.8);
++ }
++ if(m_haveNozzle){
++  const QPointF q=map(m_nozzle);
++  p.setBrush(QColor(255,190,35,55));p.setPen(QPen(QColor("#ffcf44"),2));
++  p.drawEllipse(q,12,12);p.drawLine(q-QPointF(16,0),q+QPointF(16,0));
++  p.drawLine(q-QPointF(0,16),q+QPointF(0,16));
++  p.setBrush(QColor("#ffcf44"));p.setPen(Qt::NoPen);p.drawEllipse(q,3,3);
++ }
++ p.fillRect(QRect(0,0,width(),25),QColor("#10172a"));p.setPen(QColor("#c9d6ee"));
++ p.drawText(QRect(8,0,width()-16,25),Qt::AlignLeft|Qt::AlignVCenter,QStringLiteral("%1 平面 · 模型坐标 mm · 滚轮缩放 / 拖动 / 双击放大查看").arg(m_camPlan.plane));
++ p.fillRect(QRect(0,height()-24,width(),24),QColor("#10172a"));
++ p.drawText(QRect(8,height()-24,width()-16,24),Qt::AlignLeft|Qt::AlignVCenter,QStringLiteral("青线：已走路径  黄准星：喷嘴  红点：待填  绿点：已填"));
++}
++
++void BoardCanvas::wheelEvent(QWheelEvent *event) {
++ if(!hasCamPlan()){QWidget::wheelEvent(event);return;}
++ zoomPartition(event->angleDelta().y()>0?1.15:1/1.15);event->accept();
++}
++void BoardCanvas::mouseMoveEvent(QMouseEvent *event) {
++ if(m_panning){const QPointF position=event->pos();m_pan+=position-m_lastMouse;m_lastMouse=position;update();event->accept();return;}
++ QWidget::mouseMoveEvent(event);
++}
++void BoardCanvas::mouseReleaseEvent(QMouseEvent *event) {
++ if(m_panning&&event->button()==Qt::LeftButton){m_panning=false;unsetCursor();event->accept();return;}
++ QWidget::mouseReleaseEvent(event);
++}
++void BoardCanvas::mouseDoubleClickEvent(QMouseEvent *event) {
++ if(!hasCamPlan() || event->button()!=Qt::LeftButton){QWidget::mouseDoubleClickEvent(event);return;}
++ m_panning=false;unsetCursor();
++ // One detail window is enough; double-clicking inside it must not nest dialogs.
++ if(window()->objectName()==QStringLiteral("camPlanDetailDialog")){resetPartitionZoom();return;}
++ QDialog dialog(this);dialog.setObjectName(QStringLiteral("camPlanDetailDialog"));
++ dialog.setWindowTitle(QStringLiteral("规划路径 — 滚轮缩放、左键拖动，双击恢复全图"));
++ dialog.resize(1000,820);
++ auto *layout=new QVBoxLayout(&dialog);layout->setContentsMargins(4,4,4,4);
++ auto *canvas=new BoardCanvas(&dialog);canvas->setCamPlan(m_camPlan);
++ canvas->m_camRoutesVisible=m_camRoutesVisible;layout->addWidget(canvas);
++ const auto updateDetail=[this,canvas]{
++  canvas->m_trace=m_trace;canvas->m_filled=m_filled;
++  canvas->m_nozzle=m_nozzle;canvas->m_haveNozzle=m_haveNozzle;canvas->update();
++ };
++ connect(this,&BoardCanvas::camAnimationChanged,canvas,updateDetail);
++ updateDetail();
++ dialog.exec();event->accept();
++}
+--- 0.7.2/src/BoardCanvas.h
++++ 0.11.0/src/BoardCanvas.h
+@@ -6,6 +6,10 @@
+ #include <QPointF>
+ #include <QJsonArray>
+ #include <QTransform>
++#include <QSet>
++#include "CamPlan.h"
++class QPainter;
++class QWheelEvent;
+ #include <atomic>
+ #include <memory>
+ struct RecognitionControl {std::atomic<bool> cancel{false};std::atomic<int> progress{0};};
+@@ -32,6 +36,17 @@
+  bool resetPartitionZoom();
+  int partitionZoomPercent() const {return qRound(m_zoom*100);}
+  void resetBoard();
++ void setCamPlan(const CamPlan &plan);
++ QJsonObject camDocument() const {return m_camPlan.document;}
++ bool hasCamPlan() const {return !m_camPlan.isEmpty();}
++ void toggleCamRoutes(){m_camRoutesVisible=!m_camRoutesVisible;update();}
++ void resetCamProgress();
++ void updateCamNozzle(const QJsonArray &xyz,bool record);
++ void clearCamNozzle();
++ void markCamFilled(const QString &id);
++ int camFilledCount() const {return m_filled.size();}
++ bool camNozzleVisible() const {return m_haveNozzle;}
++ int camTraceCount() const {return m_trace.size();}
+  void setPlaceholderText(const QString &text) {m_placeholder=text;update();}
+  enum Layer { Primary, Secondary, InsertNumbers, HoleNumbers };
+  void setLayerVisible(Layer layer, bool visible);
+@@ -42,11 +57,23 @@
+  double displayScale() const;
+ signals:
+  void imageClicked(QPointF pixel, Qt::MouseButton button);
++ void camAnimationChanged();
+ protected:
+  void mousePressEvent(QMouseEvent *event) override;
+  void paintEvent(QPaintEvent *) override;
++ void wheelEvent(QWheelEvent *) override;
++ void mouseMoveEvent(QMouseEvent *) override;
++ void mouseReleaseEvent(QMouseEvent *) override;
++ void mouseDoubleClickEvent(QMouseEvent *) override;
+ private:
+  QTransform imageTransform() const;
++ void paintCamPlan(QPainter &p);
++ CamPlan m_camPlan;
++ bool m_camRoutesVisible=true,m_panning=false,m_haveNozzle=false;
++ QPointF m_pan,m_lastMouse;
++ CamPoint m_nozzle;
++ QVector<CamPoint> m_trace;
++ QSet<QString> m_filled;
+  QVector<QPointF> m_primary, m_draft;
+  QJsonArray m_inserts, m_holeIds;
+  bool m_layers[4] = {true, true, false, false};
+--- 0.7.2/src/CamPlan.cpp
++++ 0.11.0/src/CamPlan.cpp
+@@ -0,0 +1,168 @@
++#include "CamPlan.h"
++#include <QFile>
++#include <QFileInfo>
++#include <QJsonDocument>
++#include <QRegularExpression>
++#include <QSet>
++#include <algorithm>
++#include <cmath>
++
++namespace {
++constexpr qint64 maxCamBytes = 2 * 1024 * 1024;
++bool number(const QJsonValue &v, double *out) {
++    if (!v.isDouble() || !std::isfinite(v.toDouble()) || std::abs(v.toDouble()) > 1e7) return false;
++    *out = v.toDouble(); return true;
++}
++bool point(const QJsonValue &v, CamPoint *out) {
++    if (!v.isObject()) return false;
++    const auto o = v.toObject();
++    return number(o.value("x"), &out->x) && number(o.value("y"), &out->y) && number(o.value("z"), &out->z);
++}
++bool positiveInt(const QJsonValue &v, int *out) {
++    double n = 0;
++    if (!number(v, &n) || n < 1 || n > 1000000 || std::floor(n) != n) return false;
++    *out = int(n); return true;
++}
++bool identifier(const QJsonValue &v, QString *out) {
++    if (!v.isString() || v.toString().trimmed().isEmpty() || v.toString().size() > 160) return false;
++    *out = v.toString().trimmed(); return true;
++}
++}
++
++bool CamPlan::readFile(const QString &path, CamPlan *out, QString *error) {
++    QFile f(path);
++    if (!f.open(QIODevice::ReadOnly)) { if (error) *error = QStringLiteral("文件无法读取：") + f.errorString(); return false; }
++    if (f.size() > maxCamBytes) { if (error) *error = QStringLiteral("规划 JSON 超过 2 MB，请缩小或分批导出"); return false; }
++    const auto bytes = f.read(maxCamBytes + 1);
++    if (bytes.size() > maxCamBytes || f.error() != QFile::NoError) {
++        if (error) *error = QStringLiteral("规划文件读取失败或超过 2 MB"); return false;
++    }
++    QJsonParseError e;
++    const auto d = QJsonDocument::fromJson(bytes, &e);
++    if (e.error != QJsonParseError::NoError || !d.isObject()) {
++        if (error) *error = QStringLiteral("不是有效的 JSON 对象：") + e.errorString(); return false;
++    }
++    CamPlan parsed;
++    if (!parse(d.object(), &parsed, error)) return false;
++    parsed.sourcePath = QFileInfo(path).absoluteFilePath();
++    if (out) *out = parsed;
++    return true;
++}
++
++bool CamPlan::parse(const QJsonObject &d, CamPlan *out, QString *error) {
++    auto fail = [error](const QString &s) { if (error) *error = s; return false; };
++    if (QJsonDocument(d).toJson(QJsonDocument::Compact).size() > maxCamBytes)
++        return fail(QStringLiteral("规划数据超过 2 MB"));
++    CamPlan p;
++    if (!identifier(d.value("schema_version"), &p.schema) ||
++        !QRegularExpression(QStringLiteral("^3\\.0(?:\\s|$)")).match(p.schema).hasMatch())
++        return fail(QStringLiteral("请选择 CAM V3.0 的 semantic JSON；此入口不读取项目、NC、CSV 或旧版语义文件"));
++    if (!d.value("metadata").isObject()) return fail(QStringLiteral("缺少 metadata 模型信息"));
++    const auto meta = d.value("metadata").toObject();
++    if (meta.value("length_unit") != QStringLiteral("mm")) return fail(QStringLiteral("仅接受明确以 mm 为单位的规划文件"));
++    if (!identifier(meta.value("source_igs_file"), &p.sourceModel)) return fail(QStringLiteral("缺少模型文件名称"));
++    p.plane = meta.value("dominant_panel_plane").toString();
++    if (p.plane != "XY" && p.plane != "XZ" && p.plane != "YZ") return fail(QStringLiteral("工作平面必须明确为 XY、XZ 或 YZ"));
++    p.scanMode = meta.value("scan_plan_mode").toString();
++    if (p.scanMode != "PLAN_A" && p.scanMode != "PLAN_B") return fail(QStringLiteral("扫描方案必须明确为 PLAN_A 或 PLAN_B"));
++    if (meta.contains("z_work_height_mm") && !meta.value("z_work_height_mm").isNull()) {
++        if (!number(meta.value("z_work_height_mm"), &p.workHeight)) return fail(QStringLiteral("工作高度必须是有效数字"));
++        p.hasWorkHeight = true;
++    }
++    const auto board = d.value("main_panel_bounding_box").toObject();
++    const auto dims = board.value("dimensions_mm").toObject();
++    if (!point(board.value("center"), &p.boardCenter) || !number(dims.value("dx"), &p.boardSize.x) ||
++        !number(dims.value("dy"), &p.boardSize.y) || !number(dims.value("dz"), &p.boardSize.z) ||
++        p.boardSize.x < 0 || p.boardSize.y < 0 || p.boardSize.z < 0)
++        return fail(QStringLiteral("板材包围盒坐标或尺寸无效"));
++    const auto size = p.project(p.boardSize);
++    if (size.x() <= 0 || size.y() <= 0) return fail(QStringLiteral("工作平面内的板材尺寸必须大于零"));
++    QSet<QString> markerIds;
++    for (const QString &key : {QStringLiteral("large_circles"), QStringLiteral("small_circles")}) {
++        if (!d.value(key).isArray() || d.value(key).toArray().size() > 2000) return fail(QStringLiteral("圆标记数组缺失或超过 2000 个"));
++        for (const auto &value : d.value(key).toArray()) {
++            const auto m = value.toObject(); CamMarker marker; double diameter = 0;
++            if (!identifier(m.value("marker_id"), &marker.id) || markerIds.contains(marker.id) ||
++                !point(m.value("center"), &marker.center) || !number(m.value("diameter"), &diameter) || diameter <= 0)
++                return fail(QStringLiteral("圆标记编号重复或几何字段无效"));
++            markerIds.insert(marker.id); marker.radius = diameter / 2;
++            if (m.contains("radius")) {
++                double r = 0;
++                if (!number(m.value("radius"), &r) || r <= 0 || std::abs(r * 2 - diameter) > std::max(.02, diameter * .00001))
++                    return fail(QStringLiteral("圆的半径与直径不一致：") + marker.id);
++            }
++            marker.small = key == "small_circles"; p.markers.append(marker);
++        }
++    }
++    if (!d.value("work_zones").isArray() || d.value("work_zones").toArray().isEmpty() || d.value("work_zones").toArray().size() > 1000)
++        return fail(QStringLiteral("工作区数组为空、缺失或超过 1000 个"));
++    QSet<int> zoneIds; QSet<QString> insertIds; int count = 0;
++    for (const auto &value : d.value("work_zones").toArray()) {
++        const auto z = value.toObject(); CamZone zone;
++        if (!positiveInt(z.value("zone_id"), &zone.id) || zoneIds.contains(zone.id) ||
++            !identifier(z.value("zone_name"), &zone.name) || !identifier(z.value("zone_type"), &zone.type) ||
++            !point(z.value("entry_center"), &zone.entry)) return fail(QStringLiteral("工作区编号重复或入口坐标无效"));
++        zoneIds.insert(zone.id);
++        if (z.contains("enclosing_circle_diameter_mm")) {
++            if (!number(z.value("enclosing_circle_diameter_mm"), &zone.diameter) || zone.diameter <= 0)
++                return fail(QStringLiteral("区域外接圆直径无效"));
++        }
++        if (!z.value("primary_selected_insert_id").isUndefined() && !z.value("primary_selected_insert_id").isNull() &&
++            !identifier(z.value("primary_selected_insert_id"), &zone.primaryId)) return fail(QStringLiteral("首发埋件编号无效"));
++        if (!z.value("inserts").isArray() || z.value("inserts").toArray().isEmpty()) return fail(QStringLiteral("区域没有埋件数据"));
++        QSet<int> orders; bool foundPrimary = zone.primaryId.isEmpty();
++        for (const auto &iv : z.value("inserts").toArray()) {
++            if (++count > 5000) return fail(QStringLiteral("埋件总数超过 5000 个，请分批导出"));
++            const auto in = iv.toObject(); CamInsert item;
++            if (!identifier(in.value("insert_id"), &item.id) || insertIds.contains(item.id) ||
++                !point(in.value("center"), &item.center) || !positiveInt(in.value("visit_order_in_zone"), &item.order) ||
++                orders.contains(item.order) || !in.value("is_selected").isBool())
++                return fail(QStringLiteral("埋件编号/顺序重复，或坐标、选中字段无效（区域 %1）").arg(zone.id));
++            insertIds.insert(item.id); orders.insert(item.order); item.selected = in.value("is_selected").toBool();
++            if (item.id == zone.primaryId) foundPrimary = true;
++            zone.inserts.append(item);
++        }
++        if (!foundPrimary) return fail(QStringLiteral("首发埋件不在所属区域内"));
++        std::sort(zone.inserts.begin(), zone.inserts.end(), [](const CamInsert &a, const CamInsert &b) { return a.order < b.order; });
++        p.zones.append(zone);
++    }
++    if (!p.selectedCount()) return fail(QStringLiteral("没有选中的埋件，无法生成访问坐标表"));
++    p.document = d;
++    if (out) *out = p;
++    if (error) error->clear();
++    return true;
++}
++
++QPointF CamPlan::project(const CamPoint &v) const {
++    if (plane == "XZ") return {v.x, v.z};
++    if (plane == "YZ") return {v.y, v.z};
++    return {v.x, v.y};
++}
++QRectF CamPlan::displayBounds() const {
++    const auto c = project(boardCenter), s = project(boardSize);
++    double left = c.x() - s.x()/2, right = c.x() + s.x()/2;
++    double bottom = c.y() - s.y()/2, top = c.y() + s.y()/2;
++    auto include = [&](const CamPoint &point, double radius) {
++        const auto q = project(point); left = std::min(left, q.x()-radius); right = std::max(right, q.x()+radius);
++        bottom = std::min(bottom, q.y()-radius); top = std::max(top, q.y()+radius);
++    };
++    for (const auto &m : markers) include(m.center,m.radius);
++    for (const auto &z : zones) {
++        include(z.entry,z.diameter/2);
++        for (const auto &i : z.inserts) include(i.center,0);
++    }
++    return QRectF(left,bottom,right-left,top-bottom);
++}
++int CamPlan::selectedCount() const { int n=0; for (const auto &z : zones) for (const auto &i : z.inserts) if(i.selected) ++n; return n; }
++int CamPlan::insertCount() const { int n=0; for (const auto &z : zones) n+=z.inserts.size(); return n; }
++QJsonArray CamPlan::orderedCoordinates() const {
++    QJsonArray rows; int seq=0;
++    for (const auto &z : zones) for (const auto &i : z.inserts) if(i.selected) {
++        QJsonObject row{{"sequence",++seq},{"zoneId",z.id},{"zoneName",z.name},{"insertId",i.id},{"visitOrder",i.order},
++                        {"x",i.center.x},{"y",i.center.y},{"z",i.center.z},{"unit","mm"},
++                        {"coordinateFrame","model"},{"machineTargetReady",false}};
++        if(hasWorkHeight) row.insert("sourceWorkHeightMm",workHeight);
++        rows.append(row);
++    }
++    return rows;
++}
+--- 0.7.2/src/CamPlan.h
++++ 0.11.0/src/CamPlan.h
+@@ -0,0 +1,46 @@
++#pragma once
++
++#include <QJsonArray>
++#include <QJsonObject>
++#include <QPointF>
++#include <QRectF>
++#include <QString>
++#include <QVector>
++
++// Model-space millimetres only. These coordinates are not calibrated machine targets.
++struct CamPoint { double x = 0, y = 0, z = 0; };
++struct CamMarker { QString id; CamPoint center; double radius = 0; bool small = false; };
++struct CamInsert {
++    QString id;
++    CamPoint center;
++    int order = 0;
++    bool selected = false;
++};
++struct CamZone {
++    int id = 0;
++    QString name, type, primaryId;
++    CamPoint entry;
++    double diameter = 0;
++    QVector<CamInsert> inserts;
++};
++
++class CamPlan {
++public:
++    static bool readFile(const QString &path, CamPlan *out, QString *error);
++    static bool parse(const QJsonObject &document, CamPlan *out, QString *error);
++    QPointF project(const CamPoint &point) const;
++    QRectF displayBounds() const;
++    // Each entry preserves XYZ and carries an explicit non-executable coordinate frame.
++    QJsonArray orderedCoordinates() const;
++    int selectedCount() const;
++    int insertCount() const;
++    bool isEmpty() const { return zones.isEmpty(); }
++
++    QJsonObject document;
++    QString sourcePath, sourceModel, plane, scanMode, schema;
++    CamPoint boardCenter, boardSize;
++    bool hasWorkHeight = false;
++    double workHeight = 0;
++    QVector<CamMarker> markers;
++    QVector<CamZone> zones; // Array order is retained, never re-optimized.
++};
+--- 0.7.2/src/CamPlanImport.cpp
++++ 0.11.0/src/CamPlanImport.cpp
+@@ -0,0 +1,108 @@
++#include "MainWindow.h"
++#include "TcpDataClient.h"
++#include "BoardCanvas.h"
++#include "WorkflowPages.h"
++#include <QDialog>
++#include <QDateTime>
++#include <QDialogButtonBox>
++#include <QFileDialog>
++#include <QFileInfo>
++#include <QJsonDocument>
++#include <QLabel>
++#include <QPushButton>
++#include <QSaveFile>
++#include <QTableWidget>
++#include <QHeaderView>
++#include <QVBoxLayout>
++#include <QStackedWidget>
++#include <QCryptographicHash>
++
++bool MainWindow::importCamPlanningFile(const QString &path, QString *error)
++{
++    if (!canSwitchTask()) {
++        if (error) *error = QStringLiteral("请先停止坐标发送，再切换规划");
++        return false;
++    }
++    CamPlan candidate; QString message;
++    if (!CamPlan::readFile(path, &candidate, &message)) {
++        if (error) *error = message;
++        return false;
++    }
++    // Persist the outgoing task before committing any state from the new document.
++    if (!autosave(true)) {
++        if (error) *error = QStringLiteral("当前任务无法保存，未切换规划；请检查数据目录和参数");
++        return false;
++    }
++    resetTaskContext();
++    static_cast<PathPlanningPage *>(m_pages->widget(Planning))->clearPreview();
++    m_camPlan = candidate;
++    m_parseState=ModelParseState();
++    m_parseState.status=QStringLiteral("imported");
++    m_parseState.completedAt=QDateTime::currentDateTime().toString(Qt::ISODate);
++    m_parseState.pointCount=candidate.selectedCount();
++    m_parseState.message=QStringLiteral("已导入 CAM V3.0 语义规划");
++    m_pendingResultSignature.clear();
++    m_modelFile = QFileInfo(candidate.sourceModel).fileName(); // Descriptive name, not a local IGS path.
++    refreshWorkInfo();
++    refreshHolePreview();
++    showPage(Dashboard);
++    message = QStringLiteral("已导入 %1 个区域、%2 个选中埋件；保留模型 XYZ，未下发运动指令")
++        .arg(candidate.zones.size()).arg(candidate.selectedCount());
++    addLog(QStringLiteral("选择任务：%1；方案 %2；按区域数组和区内访问顺序读取。")
++        .arg(candidate.sourcePath, candidate.scanMode));
++    if (!autosave()) message += QStringLiteral("；新规划尚未成功保存，请手动保存项目");
++    showFeedback(message);
++    if (error) error->clear();
++    return true;
++}
++
++void MainWindow::chooseCamPlanningFile()
++{
++    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("选择任务：CAM V3.0 规划 JSON"),
++        m_camPlan.sourcePath, QStringLiteral("路径规划 JSON (*.json)"));
++    if (path.isEmpty()) return;
++    QString error;
++    if (!importCamPlanningFile(path, &error)) {
++        showFeedback(QStringLiteral("规划未导入：") + error, true);
++        addLog(QStringLiteral("规划文件被拒绝：%1；%2").arg(path,error), QStringLiteral("WARN"));
++    }
++}
++
++void MainWindow::showCamCoordinates()
++{
++    if (m_camPlan.isEmpty()) { showFeedback(QStringLiteral("请先点击“选择任务”，导入 CAM V3.0 规划 JSON"),true); return; }
++    QDialog dialog(this); dialog.setWindowTitle(QStringLiteral("访问坐标表 — 模型坐标，非运动卡目标")); dialog.resize(1080,650);
++    auto *layout = new QVBoxLayout(&dialog);
++    auto *hint = new QLabel(QStringLiteral("模型：%1　平面：%2　单位：mm\n保留选中埋件的原始三维中心，区域按文件顺序，区内按访问序号。几何中心 Z 与工作高度不同；标定和工具偏移尚未应用。")
++        .arg(m_camPlan.sourceModel,m_camPlan.plane)); hint->setWordWrap(true); layout->addWidget(hint);
++    const auto rows = m_camPlan.orderedCoordinates();
++    auto *table = new QTableWidget(rows.size(),8,&dialog);
++    table->setHorizontalHeaderLabels({QStringLiteral("访问序号"),QStringLiteral("区域"),QStringLiteral("埋件编号"),
++        QStringLiteral("区内顺序"),QStringLiteral("模型X / mm"),QStringLiteral("模型Y / mm"),QStringLiteral("模型Z / mm"),QStringLiteral("源工作高度 / mm")});
++    table->setEditTriggers(QAbstractItemView::NoEditTriggers); table->setSelectionBehavior(QAbstractItemView::SelectRows);
++    table->setSortingEnabled(false); table->verticalHeader()->setVisible(false); table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
++    for (int r=0;r<rows.size();++r) {
++        const auto row=rows[r].toObject();
++        const QStringList values{QString::number(row.value("sequence").toInt()),row.value("zoneName").toString(),row.value("insertId").toString(),
++            QString::number(row.value("visitOrder").toInt()),QString::number(row.value("x").toDouble(),'g',15),
++            QString::number(row.value("y").toDouble(),'g',15),QString::number(row.value("z").toDouble(),'g',15),
++            m_camPlan.hasWorkHeight?QString::number(m_camPlan.workHeight,'g',15):QStringLiteral("未提供")};
++        for(int c=0;c<values.size();++c) table->setItem(r,c,new QTableWidgetItem(values[c]));
++    }
++    layout->addWidget(table,1);
++    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close,&dialog);
++    auto *save = buttons->addButton(QStringLiteral("导出坐标 JSON"),QDialogButtonBox::ActionRole);
++    connect(save,&QPushButton::clicked,&dialog,[this,&dialog,rows] {
++        const auto path=QFileDialog::getSaveFileName(&dialog,QStringLiteral("导出模型坐标（尚未标定）"),QStringLiteral("模型访问坐标.json"),QStringLiteral("JSON (*.json)"));
++        if(path.isEmpty())return;
++        const auto digest=QCryptographicHash::hash(QJsonDocument(m_camPlan.document).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex();
++        const QJsonObject output{{"schema","smartfill-model-coordinates-v1"},{"coordinateFrame","model"},{"unit","mm"},
++            {"machineTargetReady",false},{"sourceModel",m_camPlan.sourceModel},{"plane",m_camPlan.plane},{"scanPlanMode",m_camPlan.scanMode},
++            {"sourceDocumentSha256",QString::fromLatin1(digest)},{"orderPolicy","work_zones array, then visit_order_in_zone"},{"coordinates",rows}};
++        const auto bytes=QJsonDocument(output).toJson();QSaveFile file(path);
++        if(!file.open(QIODevice::WriteOnly)||file.write(bytes)!=bytes.size()||!file.commit()) showFeedback(QStringLiteral("坐标文件导出失败"),true);
++        else {showFeedback(QStringLiteral("已导出原始模型坐标，尚未转换为运动目标"));addLog(QStringLiteral("导出模型坐标：")+path);}
++    });
++    connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
++    layout->addWidget(buttons); dialog.exec();
++}
+--- 0.7.2/src/DashboardWorkflow.cpp
++++ 0.11.0/src/DashboardWorkflow.cpp
+@@ -1,4 +1,6 @@
+ #include "MainWindow.h"
++#include "TcpDataClient.h"
++#include "FillSimulationClient.h"
+ #include "BackgroundRead.h"
+ #include "BoardCanvas.h"
+ #include "FillReport.h"
+@@ -193,7 +195,7 @@
+     m_capturePending = true;
+     finishRouteEdit(false);
+     m_cameraCanvas->setImageData(m_capture);
+-    m_overallCanvas->resetBoard();
++    if(m_camPlan.isEmpty())m_overallCanvas->resetBoard();
+     m_overallCanvas->setPlaceholderText(QStringLiteral("等待识别本次抓拍"));
+     refreshPreviewFooter();
+     showFeedback(QStringLiteral("已抓拍，关闭相机后可识别蜂窝"));
+@@ -231,6 +233,7 @@
+         m_recognizing = false;
+         if (!control->cancel && revision==m_captureRevision) {
+             if (out.result.error.isEmpty() && !taskInProgress()) {
++                m_camPlan=CamPlan();
+                 planning->setCapture(image,out.result,out.png);
+                 m_capturePending = false;
+                 refreshHolePreview();
+@@ -382,6 +385,7 @@
+ 
+ void MainWindow::startTask()
+ {
++    if(!m_camPlan.isEmpty() || (m_tcpClient && m_tcpClient->connected()) || (m_simClient && m_simClient->connected())){startCamTask();return;}
+     const auto task = m_reportDialog->taskId();
+     QMessageBox confirm(QMessageBox::Question,QStringLiteral("启动任务"),
+                         QStringLiteral("是否完成蜂窝板固定夹紧"),QMessageBox::NoButton,this);
+@@ -395,7 +399,7 @@
+ 
+ bool MainWindow::taskInProgress() const
+ {
+-    return m_taskState=="running" || m_taskState=="paused" || m_taskState=="unknown" ||
++    return (m_tcpClient && m_tcpClient->active()) || (m_simClient && m_simClient->active()) || m_taskState=="running" || m_taskState=="paused" || m_taskState=="unknown" ||
+            !m_pendingCommand.isEmpty();
+ }
+ 
+@@ -409,6 +413,14 @@
+ 
+ void MainWindow::syncTaskButtons()
+ {
++    if(m_simClient && (m_simClient->connected() || m_simClient->active())){
++        m_pauseButton->setText(m_simClient->state()=="paused"?QStringLiteral("恢复任务"):QStringLiteral("暂停任务"));
++        m_pauseButton->setEnabled(m_simClient->active() && m_simClient->state()!="stopping");return;
++    }
++    if(m_tcpClient && (m_tcpClient->connected() || m_tcpClient->active())){
++        m_pauseButton->setText(m_tcpClient->state()=="paused"?QStringLiteral("恢复发送"):QStringLiteral("暂停发送"));
++        m_pauseButton->setEnabled(m_tcpClient->active());return;
++    }
+     m_pauseButton->setText(m_taskState=="paused" ? QStringLiteral("恢复任务") : QStringLiteral("暂停任务"));
+     m_pauseButton->setEnabled(m_health==DeviceHealth::Normal && m_pendingCommand.isEmpty() &&
+                               (m_taskState=="paused" || m_taskState=="running"));
+@@ -416,16 +428,23 @@
+ 
+ void MainWindow::pauseTask()
+ {
++    if(m_simClient && m_simClient->active()){if(m_simClient->state()=="paused")m_simClient->resume();else m_simClient->pause();return;}
++    if(m_tcpClient && m_tcpClient->active()){if(m_tcpClient->state()=="paused")m_tcpClient->resume();else m_tcpClient->pause();return;}
+     sendTaskCommand(m_taskState=="paused" ? "resume" : "pause");
+ }
+ 
+ void MainWindow::stopTask()
+ {
++    if(m_simClient && m_simClient->connected()){m_simClient->stop();return;}
++    if(m_tcpClient && m_tcpClient->connected()){m_tcpClient->stop();return;}
+     sendTaskCommand("stop");
+ }
+ 
+ void MainWindow::sendTaskCommand(const QString &command)
+ {
++    if((m_simClient && m_simClient->connected()) || (m_tcpClient && m_tcpClient->connected())){
++        showFeedback(QStringLiteral("TCP联调模式仅支持规划任务的启动、暂停和停止"),true);return;
++    }
+     if (m_health!=DeviceHealth::Normal ||
+         !isSignalConnected(QMetaMethod::fromSignal(&MainWindow::taskCommandRequested))) {
+         const auto message = QStringLiteral("移动平台控制接口未就绪，指令未发送");
+--- 0.7.2/src/EthernetProtocol.h
++++ 0.11.0/src/EthernetProtocol.h
+@@ -0,0 +1,158 @@
++#pragma once
++#include <QByteArray>
++#include <QJsonObject>
++#include <QJsonArray>
++#include <QStringList>
++#include <QVector>
++#include <array>
++#include <cmath>
++#include <limits>
++
++// Project custom frame, not Modbus TCP or the vendor SDK wire protocol.
++// Word: 蜂窝填充以太网通信协议2.docx. All offsets below are payload offsets.
++namespace EthernetProtocol {
++using Point = std::array<double, 3>;
++inline quint16 crc16(const QByteArray &bytes) {
++    quint16 crc = 0xffff;
++    for (unsigned char byte : bytes) {
++        crc ^= byte;
++        for (int bit = 0; bit < 8; ++bit) crc = (crc & 1) ? (crc >> 1) ^ 0xa001 : crc >> 1;
++    }
++    return crc;
++}
++inline void u16(QByteArray &out, quint16 value) {
++    out.append(char(value & 0xff)); out.append(char((value >> 8) & 0xff));
++}
++inline void u32(QByteArray &out, quint32 value) {
++    for (int i = 0; i < 4; ++i) out.append(char((value >> (8 * i)) & 0xff));
++}
++inline bool fixedSigned(double mm, qint32 *value = nullptr) {
++    if (!std::isfinite(mm)) return false;
++    const double scaled = std::round(mm * 1000.0);
++    if (!std::isfinite(scaled) || scaled < std::numeric_limits<qint32>::min() ||
++        scaled > std::numeric_limits<qint32>::max()) return false;
++    if (value) *value = static_cast<qint32>(scaled);
++    return true;
++}
++inline bool fixedPositive(double physical, quint32 *value = nullptr) {
++    if (!std::isfinite(physical) || physical <= 0) return false;
++    const double scaled = std::round(physical * 1000.0);
++    if (!std::isfinite(scaled) || scaled < 1 || scaled > std::numeric_limits<quint32>::max()) return false;
++    if (value) *value = static_cast<quint32>(scaled);
++    return true;
++}
++inline bool point(const QJsonObject &row, Point *value) {
++    if (row.value("unit").toString() != "mm" || row.value("coordinateFrame").toString() != "model") return false;
++    const QStringList keys{"x", "y", "z"}; Point p{};
++    for (int i = 0; i < 3; ++i) {
++        if (!row.value(keys[i]).isDouble() || !fixedSigned(row.value(keys[i]).toDouble())) return false;
++        p[i] = row.value(keys[i]).toDouble();
++    }
++    *value = p; return true;
++}
++inline QJsonArray array(const Point &p) { return {p[0], p[1], p[2]}; }
++inline QByteArray frame(quint16 id, quint32 seq, const QByteArray &payload, quint8 flags = 0) {
++    if (!seq || payload.size() > 1024) return {};
++    QByteArray out; out.append(char(0xeb)); out.append(char(0x90));
++    out.append(char(1)); out.append(char(flags)); // Test sender requests no ACK; receiver may remain silent.
++    u16(out, static_cast<quint16>(payload.size())); u16(out, id); u32(out, seq);
++    out.append(payload); u16(out, crc16(out)); return out;
++}
++inline QByteArray xyzFrame(quint32 seq, const Point &p, double speed, double accel, quint8 flags = 0) {
++    qint32 xyz[3]; quint32 velocity, acceleration;
++    for (int i = 0; i < 3; ++i) if (!fixedSigned(p[i], &xyz[i])) return {};
++    if (!fixedPositive(speed, &velocity) || !fixedPositive(accel, &acceleration)) return {};
++    QByteArray payload;
++    payload.append(char(3)); // 0x0200 opcode 3: XYZ straight line, test data only.
++    payload.append(char(7)); // Select X/Y-group/Z, absolute coordinates, other bits zero.
++    u16(payload, 0); // No command-validity watchdog for this non-JOG frame.
++    for (auto coordinate : xyz) u32(payload, static_cast<quint32>(coordinate));
++    for (int i = 0; i < 3; ++i) u32(payload, 0); // Per-axis velocity unused by opcode 3.
++    u32(payload, velocity); u32(payload, acceleration); u32(payload, acceleration);
++    return frame(0x0200, seq, payload, flags);
++}
++
++// All offsets below refer to the payload, in little endian.
++inline quint8 byte(const QByteArray &b, int pos) { return quint8(b.at(pos)); }
++inline quint16 get16(const QByteArray &b, int pos) {
++    return quint16(byte(b,pos)) | (quint16(byte(b,pos+1)) << 8);
++}
++inline quint32 get32(const QByteArray &b, int pos) {
++    return quint32(byte(b,pos)) | (quint32(byte(b,pos+1)) << 8) |
++           (quint32(byte(b,pos+2)) << 16) | (quint32(byte(b,pos+3)) << 24);
++}
++inline double coordinate(const QByteArray &b, int pos) {
++    return double(qint32(get32(b,pos))) / 1000.0;
++}
++struct Message {
++    quint16 id = 0;
++    quint32 seq = 0;
++    quint8 flags = 0;
++    QByteArray payload;
++};
++class Reader {
++public:
++    void clear() { buffer.clear(); }
++    // TCP chunks may contain partial or multiple frames. Reject malformed frames.
++    bool append(const QByteArray &chunk, QVector<Message> *messages, QString *error) {
++        buffer += chunk;
++        while (buffer.size() >= 12) {
++            if (byte(buffer,0)!=0xeb || byte(buffer,1)!=0x90 || byte(buffer,2)!=1 ||
++                (byte(buffer,3)&0xfc) || get16(buffer,4)>1024 || !get32(buffer,8)) {
++                *error=QStringLiteral("应用帧头、版本、长度或序号无效"); return false;
++            }
++            const int size=14+get16(buffer,4);
++            if (buffer.size()<size) break;
++            if (crc16(buffer.left(size-2))!=get16(buffer,size-2)) {
++                *error=QStringLiteral("应用帧 CRC 校验失败"); return false;
++            }
++            Message m; m.flags=byte(buffer,3); m.id=get16(buffer,6); m.seq=get32(buffer,8);
++            m.payload=buffer.mid(12,size-14); messages->append(m); buffer.remove(0,size);
++        }
++        return true;
++    }
++private:
++    QByteArray buffer;
++};
++inline QByteArray stopFrame(quint32 seq) {
++    QByteArray p(40,char(0)); p[1]=char(7);
++    return frame(0x0200,seq,p,1);
++}
++inline QByteArray fillFrame(quint32 seq, bool on, quint16 opening = 500, quint16 frequency = 0) {
++    QByteArray p; p.append(char(on?1:0)); u16(p,on?opening:0); u16(p,on?frequency:0);
++    return frame(0x0302,seq,p,1);
++}
++inline QByteArray resultFrame(quint16 type, quint16 originalId, quint32 seq, quint8 code, quint32 ms) {
++    QByteArray p; u16(p,originalId); u32(p,seq); p.append(char(code)); p.append(char(0)); u32(p,ms);
++    return frame(type,seq,p,2);
++}
++inline double distance(const Point &a,const Point &b) {
++    const double x=a[0]-b[0], y=a[1]-b[1], z=a[2]-b[2];
++    return std::sqrt(x*x+y*y+z*z);
++}
++// Simulation convention: 1000 pulses/mm on each axis, zero offset, positive direction.
++inline QByteArray motionState(quint32 seq, const Point &actual, const Point &target, bool moving) {
++    QByteArray p; p.append(char(0x1f | (moving?0x20:0))); p.append(char(0x88 | (moving?0:7)));
++    u16(p,0);
++    for(int i=0;i<4;++i) u32(p,0); // Vendor-specific status words unavailable in simulation.
++    for(const auto &xyz : {target,actual}) {
++        for(int axis : {0,1,1,2}) { qint32 n=0; fixedSigned(xyz[axis],&n); u32(p,quint32(n)); }
++    }
++    u32(p,0); u32(p,0);
++    return frame(0x0280,seq,p);
++}
++inline bool decodeMotionState(const Message &m, Point *actual, Point *target, bool *arrived) {
++    const auto &p=m.payload;
++    if(m.id!=0x0280 || m.flags!=0 || p.size()!=60 || (byte(p,0)&0xdf)!=0x1f ||
++       !(byte(p,1)&0x80) || (byte(p,1)&0x70) || get16(p,2)!=0 ||
++       std::abs(coordinate(p,52))>0.002) return false;
++    for(int i=0;i<3;++i) {
++        const int axis=i==2?3:i;
++        (*actual)[i]=coordinate(p,36+4*axis);
++        (*target)[i]=coordinate(p,20+4*axis);
++    }
++    if(std::abs(coordinate(p,40)-coordinate(p,44))>0.002) return false;
++    *arrived=!(byte(p,0)&0x20) && (byte(p,1)&7)==7;
++    return true;
++}
++}
+--- 0.7.2/src/FillReport.cpp
++++ 0.11.0/src/FillReport.cpp
+@@ -1,3 +1,5 @@
++#include <QPageSize>
++#include <QFontMetricsF>
+ #include "FillReport.h"
+ #include "TrialLog.h"
+ #include <QCheckBox>
+--- 0.7.2/src/FillSimulationClient.cpp
++++ 0.11.0/src/FillSimulationClient.cpp
+@@ -0,0 +1,172 @@
++#include "FillSimulationClient.h"
++#include <QMap>
++#include <QDateTime>
++#include <QNetworkProxy>
++using namespace EthernetProtocol;
++
++FillSimulationClient::FillSimulationClient(QObject *parent):QObject(parent) {
++    m_uptime.start();
++    for(auto *timer:{&m_connectTimer,&m_feedbackTimer,&m_actionTimer}) timer->setSingleShot(true);
++    connect(&m_connectTimer,&QTimer::timeout,this,[this]{fail(QStringLiteral("连接或仿真就绪反馈超时"));});
++    connect(&m_feedbackTimer,&QTimer::timeout,this,[this]{fail(QStringLiteral("仿真实际位置反馈超时，任务中止"));});
++    connect(&m_actionTimer,&QTimer::timeout,this,[this]{fail(QStringLiteral("动作确认超时，任务结果未知"));});
++    connect(&m_socket,&QTcpSocket::connected,this,[this]{
++        m_socket.setSocketOption(QAbstractSocket::KeepAliveOption,1);
++        setState("waiting"); m_heartbeat.start(1000);
++    });
++    connect(&m_socket,&QTcpSocket::readyRead,this,&FillSimulationClient::receive);
++    connect(&m_socket,&QTcpSocket::disconnected,this,[this]{
++        if(!m_failing && m_state!="disconnected") fail(QStringLiteral("仿真连接已断开，已中止任务"));
++    });
++#if QT_VERSION >= QT_VERSION_CHECK(5,15,0)
++    connect(&m_socket,&QTcpSocket::errorOccurred,this,[this](QAbstractSocket::SocketError){
++#else
++    connect(&m_socket,QOverload<QAbstractSocket::SocketError>::of(&QAbstractSocket::error),this,[this](QAbstractSocket::SocketError){
++#endif
++        if(!m_failing && m_state!="disconnected") fail(m_socket.errorString());
++    });
++    connect(&m_heartbeat,&QTimer::timeout,this,[this]{
++        if(!connected()) return;
++        QByteArray p; p.append(char(1)); p.append(char(active()?2:1)); u32(p,quint32(m_uptime.elapsed())); u16(p,0);
++        m_socket.write(frame(0x0100,m_nextSeq++,p));
++    });
++}
++FillSimulationClient::~FillSimulationClient(){m_socket.disconnect(this);m_socket.abort();}
++bool FillSimulationClient::active() const {
++    return m_state=="moving" || m_state=="filling" || m_state=="closing" ||
++           m_state=="paused" || m_state=="stopping";
++}
++QString FillSimulationClient::stateText() const {
++    static const QMap<QString,QString> names{
++        {"disconnected",QStringLiteral("未连接")},{"connecting",QStringLiteral("正在连接")},
++        {"waiting",QStringLiteral("TCP已连接，等待仿真位置反馈")},{"ready",QStringLiteral("仿真就绪")},
++        {"moving",QStringLiteral("喷嘴运动中")},{"filling",QStringLiteral("填胶中")},
++        {"closing",QStringLiteral("关闭送料阀")},{"paused",QStringLiteral("已暂停")},
++        {"stopping",QStringLiteral("正在停止")},{"stopped",QStringLiteral("已停止")},
++        {"completed",QStringLiteral("全部埋件填胶完成")},{"error",QStringLiteral("通信或动作异常")}};
++    return m_pauseRequested && active() && m_state!="paused"?
++        names.value(m_state)+QStringLiteral("（当前点完成后暂停）"):names.value(m_state,m_state);
++}
++void FillSimulationClient::setState(const QString &state){m_state=state;emit changed();}
++void FillSimulationClient::connectTo(const QString &host,quint16 port){
++    if(active()) return;
++    disconnectFromPeer(); resetTask(); m_reader.clear();m_error.clear();
++    setState("connecting");m_connectTimer.start(5000);
++    m_socket.setProxy(QNetworkProxy::NoProxy);
++    m_socket.connectToHost(host.trimmed(),port);
++}
++void FillSimulationClient::disconnectFromPeer(){
++    m_connectTimer.stop();m_feedbackTimer.stop();m_actionTimer.stop();m_heartbeat.stop();
++    m_waitSeq=0;m_valid=false;m_pauseRequested=false;m_stopRequested=false;m_reader.clear();
++    m_failing=true;m_socket.abort();m_failing=false;setState("disconnected");
++}
++void FillSimulationClient::resetTask(){
++    if(active()) return;
++    m_points.clear();m_ids.clear();m_index=0;
++    if(ready()) setState("ready"); else emit changed();
++}
++void FillSimulationClient::fail(const QString &reason){
++    if(m_failing) return;
++    m_failing=true;m_error=reason;
++    m_connectTimer.stop();m_feedbackTimer.stop();m_actionTimer.stop();m_heartbeat.stop();
++    m_waitSeq=0;m_valid=false;m_pauseRequested=false;m_stopRequested=false;m_reader.clear();
++    m_socket.abort();setState("error");emit logMessage(reason);m_failing=false;
++}
++bool FillSimulationClient::start(const QJsonArray &rows,double speed,double accel,quint16 opening){
++    if(!ready() || rows.isEmpty() || rows.size()>5000 || !fixedPositive(speed) ||
++       !fixedPositive(accel) || opening>1000 || !opening){
++        emit logMessage(QStringLiteral("请先连接仿真下位机并确认参数及规划"));return false;
++    }
++    QVector<Point> points;QVector<QString> ids;
++    for(const auto &value:rows){
++        Point p{};
++        const auto row=value.toObject();
++        if(!point(row,&p) || row.value("insertId").toString().isEmpty()){
++            emit logMessage(QStringLiteral("模型坐标或埋件编号无效"));return false;
++        }
++        points.append(p);ids.append(row.value("insertId").toString());
++    }
++    m_points=points;m_ids=ids;m_index=0;m_speed=speed;m_accel=accel;m_opening=opening;
++    m_pauseRequested=false;m_stopRequested=false;
++    emit runStarted();
++    sendMove();
++    return m_state!="error";
++}
++void FillSimulationClient::sendCommand(quint16 id,const QByteArray &bytes,int timeout){
++    if(!connected() || bytes.isEmpty()){fail(QStringLiteral("发送失败"));return;}
++    m_waitId=id;m_waitSeq=get32(bytes,8);m_ack=false;
++    m_actionTimer.start(timeout);
++    if(m_socket.write(bytes)!=bytes.size()){fail(QStringLiteral("报文写入失败"));return;}
++    emit rawData(true,bytes);
++    emit logMessage(QStringLiteral("发送 ID 0x%1，seq %2").arg(id,4,16,QChar('0')).arg(m_waitSeq));
++}
++void FillSimulationClient::sendMove(){
++    m_newMotionFeedback=false;
++    const double seconds=distance(m_actual,m_points[m_index])/m_speed+2*m_speed/m_accel;
++    const int timeout=int(qBound(10000.0,seconds*1000+10000,3600000.0));
++    setState("moving");sendCommand(0x0200,xyzFrame(m_nextSeq++,m_points[m_index],m_speed,m_accel,1),timeout);
++}
++void FillSimulationClient::sendFill(bool on){
++    setState(m_stopRequested?"stopping":(on?"filling":"closing"));
++    sendCommand(0x0302,fillFrame(m_nextSeq++,on,m_opening),15000);
++}
++void FillSimulationClient::sendStop(){
++    setState("stopping");sendCommand(0x0200,stopFrame(m_nextSeq++),10000);
++}
++void FillSimulationClient::pause(){
++    if(!active() || m_state=="paused" || m_stopRequested) return;
++    m_pauseRequested=true;emit changed();
++}
++void FillSimulationClient::resume(){
++    if(m_state!="paused" || !connected() || !m_valid || !m_arrived) return;
++    m_pauseRequested=false;sendMove();
++}
++void FillSimulationClient::stop(){
++    if(!active() || m_stopRequested) return;
++    m_stopRequested=true;m_pauseRequested=false;
++    if(m_state=="filling" || m_state=="closing") sendFill(false);
++    else sendStop();
++}
++void FillSimulationClient::receive(){
++    const auto bytes=m_socket.readAll();
++    emit rawData(false,bytes);
++    QVector<Message> messages;QString error;
++    if(!m_reader.append(bytes,&messages,&error)){fail(error);return;}
++    for(const auto &m:messages){if(m_state=="error" || m_state=="disconnected")break;accept(m);}
++}
++void FillSimulationClient::accept(const Message &m){
++    if(m.id==0x0280){
++        if(!decodeMotionState(m,&m_actual,&m_reportedTarget,&m_arrived)){
++            fail(QStringLiteral("仿真位置反馈无效或存在故障"));return;
++        }
++        m_valid=true;m_newMotionFeedback=true;
++        m_feedbackTimer.start(2000);
++        if(m_state=="waiting" && m_arrived){m_connectTimer.stop();setState("ready");}
++        emit positionReceived(array(m_actual));emit changed();return;
++    }
++    if(m.id!=0x0001 && m.id!=0x0002) return;
++    const auto &p=m.payload;
++    if(m.flags!=2 || p.size()!=12){fail(QStringLiteral("动作应答格式无效"));return;}
++    if(!m_waitSeq || m.seq!=m_waitSeq || get32(p,2)!=m_waitSeq || get16(p,0)!=m_waitId) return;
++    if(byte(p,6)!=0){fail(QStringLiteral("动作被拒绝或未成功，ID 0x%1，结果 %2").arg(m_waitId,4,16,QChar('0')).arg(byte(p,6)));return;}
++    if(m.id==0x0001){m_ack=true;return;}
++    if(!m_ack){fail(QStringLiteral("收到未确认的动作完成事件"));return;}
++    m_actionTimer.stop();m_waitSeq=0;
++    if(m_state=="moving"){
++        if(!m_valid || !m_newMotionFeedback || !m_arrived || distance(m_actual,m_points[m_index])>0.002 ||
++           distance(m_reportedTarget,m_points[m_index])>0.002){
++            fail(QStringLiteral("运动完成但实际坐标未确认到位"));return;
++        }
++        sendFill(true);
++    } else if(m_state=="filling") {
++        sendFill(false);
++    } else if(m_state=="closing") {
++        emit insertFilled(m_ids[m_index]);++m_index;
++        if(m_index==m_points.size()) {m_pauseRequested=false;setState("completed");emit logMessage(QStringLiteral("全部埋件仿真填胶完成"));}
++        else if(m_pauseRequested){m_pauseRequested=false;setState("paused");}
++        else sendMove();
++    } else if(m_state=="stopping"){
++        if(m_waitId==0x0302) sendStop();
++        else {m_stopRequested=false;setState("stopped");}
++    }
++}
+--- 0.7.2/src/FillSimulationClient.h
++++ 0.11.0/src/FillSimulationClient.h
+@@ -0,0 +1,63 @@
++#pragma once
++#include "EthernetProtocol.h"
++#include <QObject>
++#include <QTcpSocket>
++#include <QTimer>
++#include <QElapsedTimer>
++
++class FillSimulationClient : public QObject {
++    Q_OBJECT
++public:
++    explicit FillSimulationClient(QObject *parent=nullptr);
++    ~FillSimulationClient() override;
++    void connectTo(const QString &host, quint16 port);
++    void disconnectFromPeer();
++    bool start(const QJsonArray &rows, double speed, double accel, quint16 opening);
++    void pause();
++    void resume();
++    void stop();
++    void resetTask();
++    bool connected() const { return m_socket.state()==QAbstractSocket::ConnectedState; }
++    bool ready() const { return connected() && m_valid && m_arrived && (m_state=="ready" || m_state=="completed" || m_state=="stopped"); }
++    bool active() const;
++    bool validPosition() const { return m_valid; }
++    bool hasTarget() const { return m_index<m_points.size(); }
++    EthernetProtocol::Point actual() const { return m_actual; }
++    EthernetProtocol::Point target() const { return hasTarget()?m_points[m_index]:m_actual; }
++    QString state() const { return m_state; }
++    QString error() const {return m_error;}
++    QString stateText() const;
++    QString currentId() const { return hasTarget()?m_ids[m_index]:m_ids.value(m_index-1); }
++    int completed() const { return m_index; }
++    int total() const { return m_points.size(); }
++signals:
++    void changed();
++    void rawData(bool transmit,const QByteArray &bytes);
++    void logMessage(const QString &text);
++    void positionReceived(const QJsonArray &xyz);
++    void runStarted();
++    void insertFilled(const QString &id);
++private:
++    void receive();
++    void accept(const EthernetProtocol::Message &message);
++    void sendCommand(quint16 id,const QByteArray &bytes,int timeout);
++    void sendMove();
++    void sendFill(bool on);
++    void sendStop();
++    void fail(const QString &reason);
++    void setState(const QString &state);
++    QTcpSocket m_socket;
++    QTimer m_connectTimer,m_feedbackTimer,m_actionTimer,m_heartbeat;
++    QElapsedTimer m_uptime;
++    EthernetProtocol::Reader m_reader;
++    QVector<EthernetProtocol::Point> m_points;
++    QVector<QString> m_ids;
++    EthernetProtocol::Point m_actual{},m_reportedTarget{};
++    QString m_state="disconnected",m_error;
++    quint32 m_nextSeq=1,m_waitSeq=0;
++    quint16 m_waitId=0,m_opening=500;
++    int m_index=0;
++    double m_speed=50,m_accel=100;
++    bool m_valid=false,m_arrived=false,m_newMotionFeedback=false,m_ack=false;
++    bool m_pauseRequested=false,m_stopRequested=false,m_failing=false;
++};
+--- 0.7.2/src/MainWindow.cpp
++++ 0.11.0/src/MainWindow.cpp
+@@ -1,4 +1,6 @@
+ #include "MainWindow.h"
++#include "TcpDataClient.h"
++#include "FillSimulationClient.h"
+ #include "BackgroundRead.h"
+ #include "BoardCanvas.h"
+ #include "WorkflowPages.h"
+@@ -295,6 +297,7 @@
+     m_parseTimer->setInterval(2000);
+     connect(m_parseTimer, &QTimer::timeout, this, &MainWindow::pollModelParseResult);
+     m_parseTimer->start();
++    setupTcpIntegration();
+     setupTray();
+     m_recoveryPending = QFile::exists(autosavePath()) && !loadProject(autosavePath());
+     if (!ModelParseExchange::isSafeProjectId(m_projectId))
+@@ -552,8 +555,12 @@
+     overallLayout->setSpacing(5);
+ 
+     QHBoxLayout *overallTools = new QHBoxLayout;
++    auto *camImport=new QPushButton(QStringLiteral("选择任务"));
++    camImport->setObjectName("chooseCamPlanning");
++    connect(camImport,&QPushButton::clicked,this,&MainWindow::chooseCamPlanningFile);
++    overallTools->addWidget(camImport);
+     const QStringList tools = {
+-        QStringLiteral("缩小"),
++        QStringLiteral("查看坐标"),QStringLiteral("显示轨迹"),QStringLiteral("缩小"),
+         QStringLiteral("放大"), QStringLiteral("适应窗口")
+     };
+     for (const QString &tool : tools) {
+@@ -566,7 +573,9 @@
+     m_overallCanvas->setPlaceholderText(QStringLiteral("等待抓拍识别或打开已有项目"));
+     m_overallCanvas->setMinimumSize(340,180);
+     m_overallCanvas->setToolTip(QStringLiteral("右击图像位置可填写埋件编号"));
+-    auto *layers = new QHBoxLayout;
++    m_pixelLayerControls=new QWidget;
++    auto *layers = new QHBoxLayout(m_pixelLayerControls);
++    layers->setContentsMargins(0,0,0,0);
+     const QStringList names{QStringLiteral("一级路径"), QStringLiteral("二级路径"),
+                             QStringLiteral("埋件编号"), QStringLiteral("蜂窝孔编号")};
+     for (int i=0; i<names.size(); ++i) {
+@@ -578,7 +587,7 @@
+             m_overallCanvas->setLayerVisible(static_cast<BoardCanvas::Layer>(i),visible);
+         });
+     }
+-    overallLayout->addLayout(layers);
++    overallLayout->addWidget(m_pixelLayerControls);
+     m_routeActions = new QWidget;
+     auto *routeTools = new QHBoxLayout(m_routeActions);
+     routeTools->setContentsMargins(0,0,0,0);
+@@ -664,6 +673,10 @@
+     infoLayout->addRow(makeCaption(QStringLiteral("蜂窝板编号：")), m_boardIdLabel);
+     infoLayout->addRow(makeCaption(QStringLiteral("模型文件：")), m_modelFileLabel);
+     infoLayout->addRow(makeCaption(QStringLiteral("模型解析：")), m_parseLabel);
++    auto *tcpButton=createButton(QStringLiteral("TCP测试连接"));
++    tcpButton->setObjectName("tcpConnectionButton");
++    m_tcpSummary=makeValue(QStringLiteral("TCP未连接"));m_tcpSummary->setWordWrap(true);
++    infoLayout->addRow(tcpButton);infoLayout->addRow(m_tcpSummary);
+     layout->addWidget(info);
+ 
+     auto *statistics = new QGroupBox(QStringLiteral("当前任务统计"));
+@@ -883,7 +896,8 @@
+             : QStringLiteral("已发送解析请求（%1），等待回传").arg(readable(requestedAt));
+     }
+     if (status == QStringLiteral("imported")) {
+-        return QStringLiteral("已回传 %1 个孔位%2").arg(pointCount)
++        const auto summary=message==QStringLiteral("已导入 CAM V3.0 语义规划")?QStringLiteral("CAM %1 个选中埋件%2"):QStringLiteral("已回传 %1 个孔位%2");
++        return summary.arg(pointCount)
+             .arg(completedAt.isEmpty() ? QString()
+                                        : QStringLiteral("（%1）").arg(readable(completedAt)));
+     }
+@@ -1176,6 +1190,9 @@
+ 
+ void MainWindow::handleAction(const QString &action)
+ {
++    if(action==QStringLiteral("查看坐标")){showCamCoordinates();return;}
++    if(action==QStringLiteral("显示轨迹")){m_overallCanvas->toggleCamRoutes();return;}
++    if(action==QStringLiteral("TCP测试连接")){showTcpIntegration();return;}
+     if(action==QStringLiteral("保存项目")){
+       const QString path=QFileDialog::getSaveFileName(this,QStringLiteral("保存项目"),QStringLiteral("填胶项目.json"),QStringLiteral("项目 (*.json)"));
+       if(!path.isEmpty())saveProject(path);
+@@ -1260,6 +1277,7 @@
+         if (!canSwitchTask() || !autosave(true)) return;
+         resetTaskContext();
+         resetProjectAssociation();
++        m_camPlan=CamPlan();
+         static_cast<PathPlanningPage *>(m_pages->widget(Planning))->clearPreview();
+         m_modelFile.clear();
+         m_projectName.clear();
+@@ -1329,6 +1347,7 @@
+             return false;
+         };
+         if (planning->restore(input, &message, saveIfChanged)) {
++            m_camPlan=CamPlan();
+             if (newTask && restartTask) resetTaskContext();
+             if (!modelParameters.isEmpty())
+                 parameters->applyDocument(modelParameters, &message);
+@@ -1345,6 +1364,9 @@
+ 
+ void MainWindow::resetTaskContext()
+ {
++    if(m_tcpClient)m_tcpClient->resetTaskView();
++    if(m_simClient)m_simClient->resetTask();
++    if(m_overallCanvas)m_overallCanvas->resetCamProgress();
+     resetCamera();
+     refreshHolePreview();
+     m_reportDialog->resetTask();
+@@ -1379,6 +1401,16 @@
+     auto *planning = static_cast<PathPlanningPage *>(m_pages->widget(Planning));
+     const QImage image = planning->previewImage();
+     const auto result = planning->previewResult();
++    if(!m_camPlan.isEmpty()){
++        if(!m_overallCanvas->hasCamPlan() || m_overallCanvas->camDocument()!=m_camPlan.document)
++            m_overallCanvas->setCamPlan(m_camPlan);
++        finishRouteEdit(false);
++        m_routeActions->hide();m_pixelLayerControls->hide();
++        refreshPreviewFooter();
++        return;
++    }
++    m_routeActions->show();m_pixelLayerControls->show();
++    if(m_overallCanvas->hasCamPlan())m_overallCanvas->resetBoard();
+     if (!m_cameraOpen && m_capture.isNull()) m_cameraCanvas->setImageData(image);
+     if (m_overallCanvas->image()!=image) m_overallCanvas->setImageData(image);
+     m_overallCanvas->applyRecognition(result);
+@@ -1390,6 +1422,12 @@
+ 
+ void MainWindow::refreshPreviewFooter()
+ {
++    if(m_overallCanvas->hasCamPlan()){
++        m_overallFooter->setText(QStringLiteral("%1 个区域 · %2/%3 选中埋件 · %4 平面 · 已填 %5/%2 · 模型坐标 mm\n%6")
++            .arg(m_camPlan.zones.size()).arg(m_camPlan.selectedCount()).arg(m_camPlan.insertCount())
++            .arg(m_camPlan.plane).arg(m_overallCanvas->camFilledCount()).arg(QFileInfo(m_camPlan.sourcePath).fileName()));
++        return;
++    }
+     m_overallFooter->setText(m_overallCanvas->image().isNull()
+         ? QStringLiteral("蜂窝孔状态：等待数据  |  缩放：100%")
+         : QStringLiteral("候选孔位：%1  |  缩放：%2%")
+@@ -1794,6 +1832,7 @@
+                          {"projectName", projectName},
+                          {"modelFile", m_modelFile}, {"report", report},
+                          {"parameters", parameters}, {"planning", plan}};
++    if(!m_camPlan.isEmpty())document["camPlanning"]=QJsonObject{{"document",m_camPlan.document},{"sourceName",QFileInfo(m_camPlan.sourcePath).fileName()}};
+     QString historyPath;
+     bool unchanged = false;
+     if (automatic) {
+@@ -1932,6 +1971,12 @@
+ 
+ bool MainWindow::applySavedProject(const QJsonObject &project, const QString &path, QString &error, bool &cancelled)
+ {
++    CamPlan restoredCam;
++    if(project.contains("camPlanning")){
++        const auto cam=project.value("camPlanning").toObject();
++        if(!CamPlan::parse(cam.value("document").toObject(),&restoredCam,&error))return false;
++        restoredCam.sourcePath=cam.value("sourceName").toString();
++    }
+     const QFileInfo projectFile(path);
+     const QDir projectDir(projectFile.absolutePath());
+     auto plan = project.value("planning").toObject();
+@@ -1959,6 +2004,10 @@
+     }
+     if (!planning->restore(plan, &error, {}, &cancelled)) return false;
+ 
++    if(m_tcpClient)m_tcpClient->resetTaskView();
++    if(m_simClient)m_simClient->resetTask();
++    m_overallCanvas->resetCamProgress();
++    m_camPlan=restoredCam;
+     resetCamera();
+     parameters->applyDocument(parameterData, &error);
+     m_reportDialog->restore(report, &error);
+--- 0.7.2/src/MainWindow.h
++++ 0.11.0/src/MainWindow.h
+@@ -9,6 +9,10 @@
+ #include <QImage>
+ #include <QUrl>
+ #include <QPointer>
++#include "CamPlan.h"
++class TcpDataClient;
++class FillSimulationClient;
++class QDialog;
+ 
+ class BoardCanvas;
+ class QCheckBox;
+@@ -45,6 +49,7 @@
+     explicit MainWindow(QWidget *parent = nullptr);
+     void showPage(int index);
+     void addStartupWarning(const QString &text);
++    bool importCamPlanningFile(const QString &path, QString *error=nullptr);
+     // Call on the GUI thread with imagePath, points and path in image pixels.
+     bool acceptExternalHoleResult(const QJsonObject &result, QString *error = nullptr);
+     double refillThresholdMg() const;
+@@ -78,6 +83,21 @@
+     std::unique_ptr<QDirIterator> m_inboxIterator;
+     bool m_recoveryPending = false;
+     void handleAction(const QString &action);
++    void chooseCamPlanningFile();
++    void showCamCoordinates();
++    void setupTcpIntegration();
++    void showTcpIntegration();
++    void refreshTcpState();
++    bool startCamTask();
++    CamPlan m_camPlan;
++    TcpDataClient *m_tcpClient=nullptr;
++    FillSimulationClient *m_simClient=nullptr;
++    QDialog *m_tcpDialog=nullptr;
++    QLabel *m_tcpSummary=nullptr;
++    bool m_simMode=true,m_tcpEngaged=false;
++    int m_tcpInterval=1000;
++    double m_tcpSpeed=50,m_tcpAccel=100;
++    quint16 m_fillOpening=500;
+     void openCamera();
+     void closeCamera();
+     void captureFrame();
+@@ -152,6 +172,7 @@
+     QPushButton *m_openCamera, *m_closeCamera, *m_takePhoto, *m_recognize;
+     QComboBox *m_routeLevel;
+     QWidget *m_routeActions, *m_editActions;
++    QWidget *m_pixelLayerControls=nullptr;
+     bool m_editRoute = false, m_modifyRoute = false;
+     int m_swapIndex = -1;
+     QVector<QPointF> m_draftRoute;
+--- 0.7.2/src/ModelParser.cpp
++++ 0.11.0/src/ModelParser.cpp
+@@ -64,6 +64,9 @@
+ 
+ QString openModelParser()
+ {
++#ifndef Q_OS_WIN
++    return QStringLiteral("当前CAM V3.0解析程序为Windows版，请在Windows生成语义规划JSON，再用上位机“选择任务”导入。");
++#else
+     const QFileInfo program(QDir(QCoreApplication::applicationDirPath()).filePath(
+         QStringLiteral("modules/model-parser/蜂窝板材点胶CAM系统_V3.0.exe")));
+     if (!program.isFile())
+@@ -89,4 +92,5 @@
+     if (!parser.startDetached())
+         return QStringLiteral("模型解析程序启动失败：%1").arg(parser.errorString());
+     return {};
++#endif
+ }
+--- 0.7.2/src/TcpDataClient.cpp
++++ 0.11.0/src/TcpDataClient.cpp
+@@ -0,0 +1,141 @@
++#include "TcpDataClient.h"
++#include <QMap>
++#include <QNetworkProxy>
++
++TcpDataClient::TcpDataClient(QObject *parent) : QObject(parent) {
++    m_pace.setSingleShot(true); m_connectTimeout.setSingleShot(true); m_writeTimeout.setSingleShot(true);
++    m_socket.setReadBufferSize(65536);
++    connect(&m_pace, &QTimer::timeout, this, &TcpDataClient::sendNext);
++    connect(&m_connectTimeout, &QTimer::timeout, this, [this] { fail(QStringLiteral("TCP连接超时，请检查服务端IP、端口和网络")); });
++    connect(&m_writeTimeout, &QTimer::timeout, this, [this] { fail(QStringLiteral("本机发送队列超时，发送任务已中止")); });
++    connect(&m_socket, &QTcpSocket::connected, this, [this] {
++        m_connectTimeout.stop(); m_error.clear(); setState("ready");
++        emit logMessage(QStringLiteral("TCP已连接，可直接发送；无需接收端握手或位置反馈"));
++    });
++    connect(&m_socket, &QTcpSocket::disconnected, this, [this] {
++        m_pace.stop(); m_connectTimeout.stop(); m_writeTimeout.stop();
++        const bool interrupted = active(); m_pending.clear(); m_remaining = 0;
++        if (m_state != "error") {
++            if (interrupted) m_error = QStringLiteral("对端已断开，已停止后续发送；重连后需人工启动");
++            setState("disconnected");
++            emit logMessage(m_error.isEmpty() ? QStringLiteral("TCP已断开") : m_error);
++        }
++    });
++#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
++    connect(&m_socket, &QTcpSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {
++#else
++    connect(&m_socket, QOverload<QAbstractSocket::SocketError>::of(&QAbstractSocket::error),
++            this, [this](QAbstractSocket::SocketError) {
++#endif
++        if (m_state != "disconnected" && m_state != "error") fail(QStringLiteral("TCP错误：") + m_socket.errorString());
++    });
++    connect(&m_socket, &QTcpSocket::bytesWritten, this, &TcpDataClient::written);
++    connect(&m_socket, &QTcpSocket::readyRead, this, [this] {
++        while (m_socket.bytesAvailable()) {
++            const auto bytes = m_socket.read(4096);
++            emit rawData(false, bytes); // Arbitrary text/HEX from a generic debugger is allowed.
++            emit logMessage(QStringLiteral("接收原始字节 %1 Byte：%2").arg(bytes.size()).arg(QString::fromLatin1(bytes.toHex(' ').toUpper())));
++        }
++    });
++}
++TcpDataClient::~TcpDataClient() { m_socket.disconnect(this); m_socket.abort(); }
++void TcpDataClient::setState(const QString &s) { m_state = s; emit changed(); }
++QString TcpDataClient::stateText() const {
++    const QMap<QString, QString> texts{{"disconnected", "未连接"}, {"connecting", "正在连接"},
++        {"ready", "TCP已连接，可发送"}, {"sending", "正在按间隔发送"}, {"paused", "已暂停发送"},
++        {"stopped", "已停止后续发送"}, {"completed", "全部坐标报文已写出"}, {"error", "连接或发送异常"}};
++    return texts.value(m_state, m_state);
++}
++void TcpDataClient::fail(const QString &text) {
++    if (m_finishing) return;
++    m_finishing = true; m_error = text;
++    m_pace.stop(); m_connectTimeout.stop(); m_writeTimeout.stop();
++    m_pending.clear(); m_remaining = 0; setState("error"); m_socket.abort();
++    emit logMessage(text); m_finishing = false;
++}
++void TcpDataClient::connectTo(const QString &host, quint16 port) {
++    disconnectFromPeer(); m_error.clear(); resetTaskView();
++    if (host.trimmed().isEmpty() || port == 0) { fail(QStringLiteral("请填写有效服务端IP和端口")); return; }
++    setState("connecting"); m_connectTimeout.start(5000); m_socket.setProxy(QNetworkProxy::NoProxy); m_socket.connectToHost(host.trimmed(), port);
++}
++void TcpDataClient::disconnectFromPeer() {
++    m_pace.stop(); m_connectTimeout.stop(); m_writeTimeout.stop();
++    m_pending.clear(); m_remaining = 0; setState("disconnected"); m_socket.abort();
++}
++void TcpDataClient::resetTaskView() {
++    if (active()) return;
++    m_points.clear(); m_ids.clear(); m_sent = 0; m_haveTarget = false; m_lastSeq = 0;
++    if (connected()) setState("ready"); else emit changed();
++}
++QJsonObject TcpDataClient::snapshot() const {
++    QJsonObject o{{"state", m_state}, {"connected", connected()}, {"sentPoints", m_sent},
++        {"totalPoints", m_points.size()}, {"lastSeq", double(m_lastSeq)}, {"messageId", "0x0200"},
++        {"intervalMs", m_interval}, {"motionConfirmed", false}, {"error", m_error}};
++    if (m_haveTarget) o["lastSentTargetMm"] = EthernetProtocol::array(m_target);
++    if (m_sent > 0 && m_sent <= m_ids.size()) o["lastInsertId"] = m_ids[m_sent - 1];
++    return o;
++}
++bool TcpDataClient::start(const QJsonArray &rows, int interval, double speed, double accel) {
++    if (!ready() || rows.isEmpty() || rows.size() > 50000 || interval < 50 || interval > 60000 ||
++        !EthernetProtocol::fixedPositive(speed) || !EthernetProtocol::fixedPositive(accel)) {
++        m_error = QStringLiteral("请先连接TCP服务端；检查点数、间隔(50～60000ms)、速度和加速度");
++        emit logMessage(m_error); return false;
++    }
++    // Validate the whole task before sending even one frame; don't emit a truncated path.
++    QVector<EthernetProtocol::Point> points; QVector<QString> ids;
++    for (const auto &v : rows) {
++        EthernetProtocol::Point p;
++        if (!v.isObject() || !EthernetProtocol::point(v.toObject(), &p)) {
++            m_error = QStringLiteral("规划坐标无效，或超出int32×0.001mm范围；本次未发送任何点"); emit logMessage(m_error); return false;
++        }
++        points.append(p); ids.append(v.toObject().value("insertId").toString());
++    }
++    if (!m_nextSeq || quint64(m_nextSeq) + quint64(points.size()) - 1 > std::numeric_limits<quint32>::max()) {
++        m_error = QStringLiteral("请求序号已耗尽，请退出并重启程序"); emit logMessage(m_error); return false;
++    }
++    m_points = points; m_ids = ids; m_interval = interval; m_speed = speed; m_accel = accel;
++    m_sent = 0; m_haveTarget = false; m_lastSeq = 0; m_error.clear(); setState("sending");
++    emit logMessage(QStringLiteral("开始报文发送测试：共%1点；间隔%2ms；EB90协议/ID 0x0200；不等待应答或到位")
++        .arg(m_points.size()).arg(m_interval));
++    m_pace.start(0); return true;
++}
++void TcpDataClient::sendNext() {
++    if (m_state != "sending" || !m_pending.isEmpty()) return;
++    if (!connected()) { fail(QStringLiteral("TCP未连接，未发送后续点")); return; }
++    if (m_sent >= m_points.size()) return;
++    m_pendingSeq = m_nextSeq++;
++    m_pending = EthernetProtocol::xyzFrame(m_pendingSeq, m_points[m_sent], m_speed, m_accel);
++    if (m_pending.size() != 54 || m_socket.bytesToWrite() != 0) { fail(QStringLiteral("报文编码或发送队列异常")); return; }
++    m_remaining = m_pending.size(); m_writeTimeout.start(5000);
++    if (m_socket.write(m_pending) != m_pending.size()) fail(QStringLiteral("报文未完整加入发送队列"));
++}
++void TcpDataClient::written(qint64 count) {
++    if (m_pending.isEmpty()) return;
++    m_remaining -= count;
++    if (m_remaining > 0) return;
++    m_writeTimeout.stop(); const auto bytes = m_pending; m_pending.clear();
++    m_target = m_points[m_sent]; m_haveTarget = true; m_lastSeq = m_pendingSeq; ++m_sent;
++    emit rawData(true, bytes);
++    emit logMessage(QStringLiteral("发送 %1/%2：ID=0x0200 seq=%3；X=%4 Y=%5 Z=%6 mm；HEX：%7")
++        .arg(m_sent).arg(m_points.size()).arg(m_lastSeq).arg(m_target[0]).arg(m_target[1]).arg(m_target[2])
++        .arg(QString::fromLatin1(bytes.toHex(' ').toUpper())));
++    emit pointSent(m_sent, m_lastSeq, EthernetProtocol::array(m_target), bytes);
++    emit changed();
++    // bytesWritten means local transport write, not receiver ACK or equipment movement.
++    if (m_sent == m_points.size() && (m_state == "sending" || m_state == "paused")) {
++        setState("completed"); emit logMessage(QStringLiteral("全部坐标报文已写出；请在测试工具核对接收，不代表设备到位或填胶完成")); emit finished();
++    } else if (m_state == "sending") m_pace.start(m_interval);
++}
++void TcpDataClient::pause() {
++    if (m_state != "sending") return;
++    m_pace.stop(); setState("paused"); emit logMessage(QStringLiteral("已暂停后续报文；已提交的字节无法撤回"));
++}
++void TcpDataClient::resume() {
++    if (m_state != "paused" || !connected()) return;
++    setState("sending"); if (m_pending.isEmpty()) m_pace.start(0);
++}
++void TcpDataClient::stop() {
++    if (!active()) return;
++    m_pace.stop(); setState("stopped");
++    emit logMessage(QStringLiteral("已停止后续坐标发送；已发送字节不撤回，本按钮不发送设备停止指令"));
++}
+--- 0.7.2/src/TcpDataClient.h
++++ 0.11.0/src/TcpDataClient.h
+@@ -0,0 +1,54 @@
++#pragma once
++#include "EthernetProtocol.h"
++#include <QObject>
++#include <QTcpSocket>
++#include <QTimer>
++#include <QVector>
++
++// Write-only scheduling: transport connected != equipment ready or motion complete.
++// Optional received bytes are logged raw; no handshake, position ACK, or peer heartbeat required.
++class TcpDataClient : public QObject {
++    Q_OBJECT
++public:
++    explicit TcpDataClient(QObject *parent = nullptr);
++    ~TcpDataClient() override;
++    void connectTo(const QString &host, quint16 port);
++    void disconnectFromPeer();
++    bool start(const QJsonArray &coordinates, int intervalMs, double speedMmS, double accelMmS2);
++    void pause();
++    void resume();
++    void stop(); // Stops scheduling only; it sends no motor-stop command.
++    void resetTaskView();
++    bool connected() const { return m_socket.state() == QAbstractSocket::ConnectedState; }
++    bool active() const { return m_state == "sending" || m_state == "paused" || !m_pending.isEmpty(); }
++    bool ready() const { return connected() && !active(); }
++    QString state() const { return m_state; }
++    QString stateText() const;
++    QString error() const { return m_error; }
++    int sentCount() const { return m_sent; }
++    int total() const { return m_points.size(); }
++    QJsonObject snapshot() const;
++signals:
++    void changed();
++    void logMessage(const QString &text);
++    void rawData(bool transmit, const QByteArray &bytes);
++    void pointSent(int index, quint32 seq, const QJsonArray &target, const QByteArray &frame);
++    void finished();
++private:
++    void sendNext();
++    void written(qint64 count);
++    void fail(const QString &message);
++    void setState(const QString &state);
++    QTcpSocket m_socket;
++    QTimer m_pace, m_connectTimeout, m_writeTimeout;
++    QVector<EthernetProtocol::Point> m_points;
++    QVector<QString> m_ids;
++    QByteArray m_pending;
++    qint64 m_remaining = 0;
++    quint32 m_nextSeq = 1, m_pendingSeq = 0, m_lastSeq = 0;
++    int m_sent = 0, m_interval = 1000;
++    double m_speed = 50, m_accel = 100;
++    bool m_haveTarget = false, m_finishing = false;
++    EthernetProtocol::Point m_target{};
++    QString m_state = "disconnected", m_error;
++};
+--- 0.7.2/src/TcpIntegrationUi.cpp
++++ 0.11.0/src/TcpIntegrationUi.cpp
+@@ -0,0 +1,216 @@
++#include "MainWindow.h"
++#include "BoardCanvas.h"
++#include "FillReport.h"
++#include "TcpDataClient.h"
++#include "FillSimulationClient.h"
++#include <QApplication>
++#include <QComboBox>
++#include <QCheckBox>
++#include <QDialog>
++#include <QDoubleSpinBox>
++#include <QFormLayout>
++#include <QHBoxLayout>
++#include <QLabel>
++#include <QLineEdit>
++#include <QNetworkInterface>
++#include <QPlainTextEdit>
++#include <QPushButton>
++#include <QSpinBox>
++#include <QTimer>
++#include <QVBoxLayout>
++
++void MainWindow::setupTcpIntegration(){
++    m_tcpClient=new TcpDataClient(this);
++    m_simClient=new FillSimulationClient(this);
++    const auto log=[this](const QString &message){
++        addLog(QStringLiteral("TCP：")+message);
++        showFeedback(message.section(QStringLiteral("；HEX："),0,0),
++            m_simClient->state()=="error" || m_tcpClient->state()=="error");
++    };
++    connect(m_tcpClient,&TcpDataClient::logMessage,this,log);
++    connect(m_simClient,&FillSimulationClient::logMessage,this,log);
++    connect(m_tcpClient,&TcpDataClient::changed,this,&MainWindow::refreshTcpState);
++    connect(m_simClient,&FillSimulationClient::changed,this,&MainWindow::refreshTcpState);
++    connect(m_simClient,&FillSimulationClient::positionReceived,this,[this](const QJsonArray &xyz){
++        m_overallCanvas->updateCamNozzle(xyz,m_simClient->active());
++    });
++    connect(m_simClient,&FillSimulationClient::runStarted,this,[this]{
++        m_overallCanvas->resetCamProgress();
++        m_overallCanvas->updateCamNozzle(EthernetProtocol::array(m_simClient->actual()),true);
++        refreshPreviewFooter();
++    });
++    connect(m_simClient,&FillSimulationClient::insertFilled,this,[this](const QString &id){
++        m_overallCanvas->markCamFilled(id);
++        refreshPreviewFooter();
++        addLog(QStringLiteral("模拟填胶完成：")+id);
++    });
++    connect(qApp,&QCoreApplication::aboutToQuit,m_tcpClient,&TcpDataClient::disconnectFromPeer);
++    connect(qApp,&QCoreApplication::aboutToQuit,m_simClient,&FillSimulationClient::disconnectFromPeer);
++}
++bool MainWindow::startCamTask(){
++    if(m_camPlan.isEmpty()){
++        showFeedback(QStringLiteral("请先在路径窗口点击“选择任务”，导入 CAM V3.0 JSON"),true);return false;
++    }
++    if(taskInProgress() || m_recognizing || m_capturePending || m_editRoute || m_restoring || m_parseImporting){
++        showFeedback(QStringLiteral("请先结束当前任务或图像处理"),true);return false;
++    }
++    if(m_simMode){
++        if(!m_simClient->ready()){
++            showFeedback(QStringLiteral("请连接仿真下位机并等待实际位置反馈"),true);return false;
++        }
++        return m_simClient->start(m_camPlan.orderedCoordinates(),m_tcpSpeed,m_tcpAccel,m_fillOpening);
++    }
++    if(!m_tcpClient->ready()){
++        showFeedback(QStringLiteral("请先连接 TCP 测试工具"),true);return false;
++    }
++    m_overallCanvas->resetCamProgress();refreshPreviewFooter();
++    return m_tcpClient->start(m_camPlan.orderedCoordinates(),m_tcpInterval,m_tcpSpeed,m_tcpAccel);
++}
++void MainWindow::refreshTcpState(){
++    if(!m_tcpEngaged || !m_reportDialog)return;
++    if(m_simMode){
++        const auto state=m_simClient->state();
++        const auto description=m_simClient->stateText();
++        m_tcpSummary->setText(description+QStringLiteral(" · 已填 %1/%2").arg(m_simClient->completed()).arg(m_simClient->total()));
++        if(m_simClient->connected() && m_simClient->validPosition()){
++            const QString taskState=m_simClient->active()?(state=="paused"?"paused":"running"):
++                state=="completed"?"completed":state=="stopped"?"stopped":"idle";
++            QJsonObject feedback{{"operationMode","auto"},{"feedbackIntervalMs",1000},
++                {"task",m_reportDialog->taskId()},{"taskState",taskState},{"actualPositionMm",EthernetProtocol::array(m_simClient->actual())},
++                {"completedInserts",m_simClient->completed()},{"totalInserts",m_simClient->total()},
++                {"currentInsertId",m_simClient->currentId()}};
++            if(m_simClient->total())feedback["targetPositionMm"]=EthernetProtocol::array(m_simClient->target());
++            updatePlatformFeedback(DeviceHealth::Normal,feedback);
++            const auto actual=m_simClient->actual();
++            const auto target=m_simClient->target();
++            for(int axis=0;axis<3;++axis){
++                const QString prefix=QStringLiteral("XYZ").mid(axis,1)+QStringLiteral("：");
++                m_actualPosition[axis]->setText(prefix+QString::number(actual[axis],'f',3)+QStringLiteral(" mm"));
++                if(m_simClient->total())m_targetPosition[axis]->setText(prefix+QString::number(target[axis],'f',3)+QStringLiteral(" mm"));
++            }
++            m_deviceModeLabel->setText(QStringLiteral("运动 / PLC 仿真"));
++            m_platformSubtitle->setText(QStringLiteral("仿真平台 · ")+description);
++            m_deviceConnectionLabel->setText(QStringLiteral("仿真已连接"));
++        }else{
++            m_taskState="stopped";
++            m_pendingCommand.clear();
++            updatePlatformFeedback(DeviceHealth::Disconnected,{});
++            if(m_overallCanvas->camNozzleVisible())m_overallCanvas->clearCamNozzle();
++            m_deviceConnectionLabel->setText(description);
++            m_platformSubtitle->setText(QStringLiteral("仿真平台 · ")+description);
++        }
++    }else{
++        const auto state=m_tcpClient->state();
++        const auto description=m_tcpClient->stateText();
++        m_tcpSummary->setText(description+QStringLiteral(" · 已发送 %1/%2").arg(m_tcpClient->sentCount()).arg(m_tcpClient->total()));
++        m_taskState=m_tcpClient->active()?(state=="paused"?"paused":"running"):
++            state=="completed"?"completed":"stopped";
++        m_platformWatchdog->stop();m_health=DeviceHealth::Disconnected;
++        m_deviceConnectionLabel->setText(description);
++        m_deviceModeLabel->setText(QStringLiteral("TCP坐标报文测试"));
++        m_lastPlatformFeedbackLabel->setText(QStringLiteral("未接入位置反馈"));
++        m_platformSubtitle->setText(QStringLiteral("TCP报文测试 · ")+description);
++        m_deviceIndicator->setAccessibleName(QStringLiteral("TCP报文测试"));
++        m_deviceIndicator->setToolTip(QStringLiteral("TCP连接状态"));
++        m_deviceIndicator->setStyleSheet(QStringLiteral("background-color:%1;border:1px solid #424242;border-radius:9px;")
++           .arg(m_tcpClient->connected()?"#2196f3":"#ffca28"));
++        m_completedInsertsLabel->setText(QStringLiteral("未确认填胶"));
++        m_insertProgressLabel->setText(QStringLiteral("已发送 %1/%2").arg(m_tcpClient->sentCount()).arg(m_tcpClient->total()));
++        m_currentInsertLabel->setText(m_tcpClient->snapshot().value("lastInsertId").toString(QStringLiteral("未发送")));
++        const auto target=m_tcpClient->snapshot().value("lastSentTargetMm").toArray();
++        for(int axis=0;axis<3;++axis){
++            const auto prefix=QStringLiteral("XYZ").mid(axis,1)+QStringLiteral("：");
++            m_actualPosition[axis]->setText(prefix+QStringLiteral("未接入反馈"));
++            m_targetPosition[axis]->setText(prefix+(target.size()==3?QString::number(target[axis].toDouble(),'f',3)+QStringLiteral(" mm"):QStringLiteral("未发送")));
++        }
++    }
++    syncTaskButtons();
++}
++void MainWindow::showTcpIntegration(){
++    if(!m_tcpDialog){
++        m_tcpDialog=new QDialog(this);m_tcpDialog->setWindowTitle(QStringLiteral("TCP 测试连接与仿真联调"));
++        m_tcpDialog->setObjectName("tcpDataDialog");m_tcpDialog->resize(820,660);
++        auto *layout=new QVBoxLayout(m_tcpDialog);
++        auto *hint=new QLabel(QStringLiteral("通用工具：定时发送模型 XYZ，接收原始 HEX。\n下位机仿真：收到实际位置与到位事件后发送 0x0302，确认填胶及关阀后更新埋件颜色。"));
++        hint->setWordWrap(true);layout->addWidget(hint);
++        auto *form=new QFormLayout;
++        auto *mode=new QComboBox;mode->setObjectName("tcpMode");
++        mode->addItem(QStringLiteral("运动与填胶仿真（双向）"));mode->addItem(QStringLiteral("TCP&UDP 测试工具（仅发送）"));
++        auto *host=new QLineEdit(QStringLiteral("192.168.50.2"));host->setObjectName("tcpHost");
++        auto *port=new QSpinBox;port->setRange(1,65535);port->setValue(5000);port->setObjectName("tcpPort");
++        auto *interval=new QSpinBox;interval->setRange(50,60000);interval->setValue(m_tcpInterval);
++        auto *speed=new QDoubleSpinBox;speed->setRange(0.1,1000);speed->setValue(m_tcpSpeed);speed->setObjectName("tcpSpeed");
++        auto *accel=new QDoubleSpinBox;accel->setRange(0.1,100000);accel->setValue(m_tcpAccel);accel->setObjectName("tcpAcceleration");
++        auto *opening=new QSpinBox;opening->setRange(1,1000);opening->setValue(m_fillOpening);
++        form->addRow(QStringLiteral("联调方式"),mode);form->addRow(QStringLiteral("下位机 / 工具电脑 IPv4"),host);
++        form->addRow(QStringLiteral("TCP 端口"),port);form->addRow(QStringLiteral("仅发送间隔 (ms)"),interval);
++        form->addRow(QStringLiteral("速度 (mm/s)"),speed);form->addRow(QStringLiteral("加减速度 (mm/s²)"),accel);
++        form->addRow(QStringLiteral("模拟阀开度 (0.1%)"),opening);layout->addLayout(form);
++        QStringList addresses;
++        for(const auto &iface:QNetworkInterface::allInterfaces()){
++            if(!(iface.flags()&QNetworkInterface::IsUp))continue;
++            for(const auto &entry:iface.addressEntries())if(entry.ip().protocol()==QAbstractSocket::IPv4Protocol)
++                addresses<<iface.humanReadableName()+": "+entry.ip().toString();
++        }
++        auto *local=new QLabel(QStringLiteral("上位机本机 IPv4：")+addresses.join("；"));
++        local->setWordWrap(true);layout->addWidget(local);
++        auto *networkHint=new QLabel(QStringLiteral("两台电脑：用下位机网卡的真实 IPv4，服务端监听 0.0.0.0，双方配置同一网段并允许指定 TCP 端口入站。同机测试填写 127.0.0.1。"));
++        networkHint->setWordWrap(true);layout->addWidget(networkHint);
++        auto *status=new QLabel;status->setObjectName("tcpStatus");status->setWordWrap(true);layout->addWidget(status);
++        auto *buttons=new QHBoxLayout;
++        auto *open=new QPushButton(QStringLiteral("连接"));open->setObjectName("tcpConnectButton");
++        auto *close=new QPushButton(QStringLiteral("断开连接"));auto *loop=new QPushButton(QStringLiteral("同机地址"));
++        buttons->addWidget(open);buttons->addWidget(close);buttons->addWidget(loop);layout->addLayout(buttons);
++        auto *raw=new QPlainTextEdit;raw->setReadOnly(true);raw->setMaximumBlockCount(500);
++        raw->setObjectName("tcpHexLog");layout->addWidget(raw,1);
++        auto *showFeedbackFrames=new QCheckBox(QStringLiteral("显示周期位置反馈 HEX"));showFeedbackFrames->setChecked(false);
++        auto *clear=new QPushButton(QStringLiteral("清空报文显示"));
++        auto *logTools=new QHBoxLayout;logTools->addWidget(showFeedbackFrames);logTools->addStretch();logTools->addWidget(clear);layout->addLayout(logTools);
++        connect(clear,&QPushButton::clicked,raw,&QPlainTextEdit::clear);
++        const auto display=[raw,showFeedbackFrames](bool tx,const QByteArray &bytes){
++            if(!tx && !showFeedbackFrames->isChecked() && bytes.size()==74 &&
++               EthernetProtocol::byte(bytes,0)==0xeb && EthernetProtocol::get16(bytes,6)==0x0280)return;
++            raw->appendPlainText((tx?QStringLiteral("发送 "):QStringLiteral("接收 "))+QString::number(bytes.size())+
++                QStringLiteral(" Byte：")+QString::fromLatin1(bytes.toHex(' ').toUpper()));
++        };
++        connect(m_tcpClient,&TcpDataClient::rawData,m_tcpDialog,display);
++        connect(m_simClient,&FillSimulationClient::rawData,m_tcpDialog,display);
++        connect(mode,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this](int index){m_simMode=index==0;refreshTcpState();});
++        connect(interval,QOverload<int>::of(&QSpinBox::valueChanged),this,[this](int v){m_tcpInterval=v;});
++        connect(speed,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this](double v){m_tcpSpeed=v;});
++        connect(accel,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this](double v){m_tcpAccel=v;});
++        connect(opening,QOverload<int>::of(&QSpinBox::valueChanged),this,[this](int v){m_fillOpening=quint16(v);});
++        connect(loop,&QPushButton::clicked,m_tcpDialog,[host]{host->setText("127.0.0.1");});
++        connect(open,&QPushButton::clicked,this,[this,host,port]{
++            if(taskInProgress() || (m_health==DeviceHealth::Normal && !m_tcpEngaged)){showFeedback(QStringLiteral("请先停止当前任务并断开其他设备控制接口"),true);return;}
++            QHostAddress ip;
++            if(!ip.setAddress(host->text().trimmed()) || ip.protocol()!=QAbstractSocket::IPv4Protocol || ip==QHostAddress::AnyIPv4){
++                showFeedback(QStringLiteral("请输入下位机实际 IPv4 地址"),true);return;
++            }
++            m_tcpEngaged=true;
++            if(m_simMode)m_simClient->connectTo(ip.toString(),quint16(port->value()));
++            else m_tcpClient->connectTo(ip.toString(),quint16(port->value()));
++        });
++        connect(close,&QPushButton::clicked,this,[this]{
++            if(m_simMode)m_simClient->disconnectFromPeer();else m_tcpClient->disconnectFromPeer();
++        });
++        const auto update=[this,mode,host,port,interval,speed,accel,opening,status,open,close,loop]{
++            const auto state=m_simMode?m_simClient->state():m_tcpClient->state();
++            const auto connected=m_simMode?m_simClient->connected():m_tcpClient->connected();
++            const auto active=m_simMode?m_simClient->active():m_tcpClient->active();
++            const auto busy=connected || active || state=="connecting" || state=="waiting";
++            mode->setEnabled(!busy);host->setEnabled(!busy);port->setEnabled(!busy);loop->setEnabled(!busy);
++            interval->setEnabled(!m_simMode && !active);opening->setEnabled(m_simMode && !active);
++            speed->setEnabled(!active);accel->setEnabled(!active);
++            open->setEnabled(!busy);close->setEnabled(busy);
++            const auto reason=m_simMode?m_simClient->error():m_tcpClient->error();
++            status->setText((m_simMode?m_simClient->stateText():m_tcpClient->stateText())+
++                (state=="error" && !reason.isEmpty()?QStringLiteral("\n原因：")+reason:QString()));
++        };
++        connect(m_tcpClient,&TcpDataClient::changed,m_tcpDialog,update);
++        connect(m_simClient,&FillSimulationClient::changed,m_tcpDialog,update);
++        connect(mode,QOverload<int>::of(&QComboBox::currentIndexChanged),m_tcpDialog,[update](int){update();});
++        update();
++    }
++    m_tcpDialog->show();m_tcpDialog->raise();m_tcpDialog->activateWindow();
++}
+--- 0.7.2/src/WorkflowPages.cpp
++++ 0.11.0/src/WorkflowPages.cpp
+@@ -1345,7 +1345,9 @@
+         return;
+     }
+     QTextStream stream(&file);
++#if QT_VERSION < QT_VERSION_CHECK(6,0,0)
+     stream.setCodec("UTF-8");
++#endif
+     stream << QString::fromUtf8("\xEF\xBB\xBF");
+     for (int column = 0; column < m_table->model()->columnCount(); ++column) {
+         if (column) stream << ',';
+--- 0.7.2/src/main.cpp
++++ 0.11.0/src/main.cpp
+@@ -19,10 +19,15 @@
+     QApplication application(argc, argv);
+     QCoreApplication::setOrganizationName(QStringLiteral("SmartFill"));
+     QCoreApplication::setApplicationName(
+-        QStringLiteral("蜂窝结构自动填胶控制与质量检测系统"));
++        QStringLiteral("蜂窝结构自动填胶控制与质量检测系统-仿真联调"));
+     QCoreApplication::setApplicationVersion(QString::fromLatin1(QT_STRINGIFY(SMARTFILL_VERSION)));
+     application.setFont(QFont(QStringLiteral("Microsoft YaHei"), 10));
+ 
++    // Windows build has a separate local data directory when started directly.
++#ifdef Q_OS_WIN
++    if(qEnvironmentVariableIsEmpty("SMARTFILL_DATA_DIR"))
++        qputenv("SMARTFILL_DATA_DIR",QDir(QCoreApplication::applicationDirPath()).filePath("data").toUtf8());
++#endif
+     // 数据目录：默认目录不可写时自动降级；全部不可写时允许用户指定，不再直接退出。
+     QString store = resolveSmartFillDataDirectory();
+     if (!smartFillDirectoryWritable(store)) {
+@@ -82,6 +87,12 @@
+     if (pageOk) {
+         window.showPage(startupPage);
+     }
++    const auto args=application.arguments();
++    const int camArg=args.indexOf("--cam-plan");
++    if(camArg>=0 && camArg+1<args.size()){
++        QString error;
++        if(!window.importCamPlanningFile(args[camArg+1],&error)) window.addStartupWarning(error);
++    }
+     window.show();
+ 
+     const QString screenshotPath = qEnvironmentVariable("SMARTFILL_SCREENSHOT");

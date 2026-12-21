@@ -1,0 +1,11 @@
+/bin/SmartFill-data/
+/bin/modules/model-parser/_MEI*/
+/build/
+/build-*/
+/.qmake.stash
+/*.user
+/*.user.*
+/bin/data/
+/data-kylin/
+/.qtcreator/
+/.idea/
