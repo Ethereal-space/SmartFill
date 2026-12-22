@@ -6,6 +6,7 @@
 #include "FillReport.h"
 #include "WorkflowPages.h"
 
+#include <utility>
 #include <QBuffer>
 #include <QCheckBox>
 #include <QComboBox>
@@ -328,7 +329,7 @@ void MainWindow::routeClick(QPointF position, Qt::MouseButton button)
         if (node>=0) {
             if (m_swapIndex<0) m_swapIndex=node;
             else {
-                m_draftRoute.swapItemsAt(m_swapIndex,node);
+                std::swap(m_draftRoute[m_swapIndex], m_draftRoute[node]);
                 m_swapIndex=-1;
             }
             updateRouteDraft();
