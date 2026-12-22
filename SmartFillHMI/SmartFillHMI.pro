@@ -3,7 +3,7 @@ QT += core gui widgets concurrent network
 CONFIG += c++17 warn_on
 TEMPLATE = app
 TARGET = SmartFillHMI
-VERSION = 0.11.0
+VERSION = 0.11.1
 DEFINES += SMARTFILL_VERSION=$$VERSION
 
 INCLUDEPATH += $$PWD/src
@@ -53,7 +53,10 @@ win32 {
     }
 }
 
-DESTDIR = bin
+# Linux uses the same bin-linux layout as the verified Kylin CAM adapter.
+# The resolver reads the supplied Windows CAM program from the sibling bin.
+win32: DESTDIR = bin
+unix: DESTDIR = $$PWD/bin-linux
 OBJECTS_DIR = build/obj
 MOC_DIR = build/moc
 RCC_DIR = build/rcc

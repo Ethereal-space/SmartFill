@@ -9,3 +9,5 @@
 /data-kylin/
 /.qtcreator/
 /.idea/
+/bin-linux/
+/bin/modules/model-parser/output_v3/

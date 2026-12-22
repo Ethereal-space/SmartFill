@@ -1,6 +1,6 @@
 # SmartFillHMI
 
-**蜂窝填胶上位机 v0.11.0（Qt Creator 项目交接版）**
+**蜂窝填胶上位机 v0.11.1（12.21 麒麟模型解析适配版）**
 
 基于原 SmartFillHMI 0.7.2 工程完成 CAM 规划导入、TCP 联调、实时喷嘴和实际轨迹显示。本目录包含可编辑源码及 Windows 运行环境。
 
@@ -9,10 +9,10 @@
 1. 解压整个 SmartFillHMI 文件夹，保留 bin、assets、src 和 tests。
 2. 启动 Qt Creator，选择“文件 → 打开文件或项目”，打开根目录的 SmartFillHMI.pro。当前电脑也可双击“QtCreator打开工程.cmd”。
 3. 首次打开时选择实际安装的 Desktop kit（Qt 6.12/MinGW 64-bit Windows，或 Qt 5.12.12/GCC 64-bit 银河麒麟），点击配置项目。
-4. 建议启用 Shadow build，构建目录由 Qt Creator 管理。Ctrl+B 构建，Ctrl+R 运行。编译后的新程序在该构建目录/bin 中。
-5. Windows 下编译时自动复制随附的 CAM 模块至构建目录/bin/modules/model-parser，方便通过 Qt Creator 运行后的“模型解析”入口打开解析软件。
+4. 建议启用 Shadow build，构建目录由 Qt Creator 管理。Ctrl+B 构建，Ctrl+R 运行。Windows 新程序在构建目录/bin 中，麒麟新程序在源码目录/bin-linux 中。
+5. Windows 直接打开 CAM EXE，麒麟通过旧适配版的 Wine 启动方式，从 bin/modules/model-parser 打开同一个 CAM 程序。详细操作见 docs/麒麟模型解析适配说明.md。
 
-软件使用 C++17、Qt Widgets、qmake。独立 Windows 运行包基于 Qt 6.12.0 编译，麒麟源码目标 Qt 5.12.12。Windows 也可直接运行 bin/启动上位机.cmd。bin/SmartFillHMI.exe 为本次交付的运行版本。
+软件使用 C++17、Qt Widgets、qmake。麒麟既有 Wine 或 wine-local 环境继续使用。独立 Windows 运行包基于 Qt 6.12.0 编译，麒麟源码目标 Qt 5.12.12。Windows 也可直接运行 bin/启动上位机.cmd。bin/SmartFillHMI.exe 为本次交付的运行版本。
 
 ## 目录结构
 
@@ -22,11 +22,12 @@
 | assets | 原项目图像等资源 |
 | bin | 已编译的 Windows 上位机、运行依赖、CAM 解析模块 |
 | tests | 原项目回归测试 |
-| 示例规划 | CAM semantic JSON，完整38点和三点联调样例 |
+| 示例规划 | CAM semantic JSON，手动规划（38点）和三点联调样例 |
 | docs | 联调说明、上一版验证记录及源码修改对照 |
 
 根目录 SmartFillHMI.pro 是 Qt Creator 的主工程入口。CMakeLists.txt 提供另一种构建方式，resources.qrc 为 Qt 资源清单。跨机器交接时保留工程文件与上述目录。构建目录、Qt Creator 用户配置和个人调试数据由接手人员的环境生成。
 
+- [麒麟模型解析适配说明](docs/麒麟模型解析适配说明.md)
 - [Qt Creator交接说明](docs/QtCreator交接说明.md)
 - [TCP及仿真联调说明](docs/联调使用说明.md)
 - [上一版验证结果](docs/验证结果.txt)

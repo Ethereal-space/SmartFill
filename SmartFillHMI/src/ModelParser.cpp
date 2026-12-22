@@ -10,6 +10,8 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QStandardPaths>
+#include <QStringList>
 
 #ifdef Q_OS_WIN
 #include <QSet>
@@ -64,20 +66,125 @@ BOOL CALLBACK activateParserWindow(HWND window, LPARAM context)
 
 QString openModelParser()
 {
-#ifndef Q_OS_WIN
-    return QStringLiteral("当前CAM V3.0解析程序为Windows版，请在Windows生成语义规划JSON，再用上位机“选择任务”导入。");
-#else
-    const QFileInfo program(QDir(QCoreApplication::applicationDirPath()).filePath(
-        QStringLiteral("modules/model-parser/蜂窝板材点胶CAM系统_V3.0.exe")));
+    // 模型解析程序随包部署在 modules/model-parser 下。Windows 部署包在 bin/，
+    // Linux 构建输出在 bin-linux/，因此同时到同级的 bin/ 目录里找。
+    const QDir appDir(QCoreApplication::applicationDirPath());
+    const QString parserFolder = QStringLiteral("modules/model-parser");
+    const QString parserFile = QStringLiteral("蜂窝板材点胶CAM系统_V3.0.exe");
+    QStringList candidates;
+    const QString configured = qEnvironmentVariable("SMARTFILL_MODEL_PARSER").trimmed();
+    if (!configured.isEmpty()) candidates.append(configured);
+    candidates.append(QDir::cleanPath(appDir.filePath(parserFolder + QLatin1Char('/') + parserFile)));
+    candidates.append(QDir::cleanPath(
+        appDir.filePath(QStringLiteral("../bin/") + parserFolder + QLatin1Char('/') + parserFile)));
+
+    QFileInfo program;
+    for (const auto &candidate : candidates) {
+        const QFileInfo info(candidate);
+        if (info.isFile()) {
+            program = info;
+            break;
+        }
+    }
     if (!program.isFile())
-        return QStringLiteral("找不到模型解析程序：%1").arg(QDir::toNativeSeparators(program.filePath()));
+        return QStringLiteral("找不到模型解析程序，已查找：%1")
+            .arg(QDir::toNativeSeparators(candidates.join(QStringLiteral("；"))));
+
+    // 该程序是 Windows 构建（试用版 ZIP 中的 PyInstaller 单文件封装），
+    // Linux 下需要借助 wine 之类的兼容层才能运行。
+    QString launcher = program.absoluteFilePath();
+    QStringList arguments;
+    QString wineRoot; // 便携 wine 目录（含 prefix/ 与 run/），用于补齐环境变量
 #ifdef Q_OS_WIN
     const auto running = parserProcesses(program);
     if (!running.isEmpty()) {
         EnumWindows(activateParserWindow, reinterpret_cast<LPARAM>(&running));
         return {}; // A starting instance may not have a window yet.
     }
+#else
+    if (program.suffix().compare(QStringLiteral("exe"), Qt::CaseInsensitive) == 0) {
+        launcher = qEnvironmentVariable("SMARTFILL_WINE").trimmed();
+        const QString configuredRoot = qEnvironmentVariable("SMARTFILL_WINE_ROOT").trimmed();
+        const QStringList loaders{
+            QStringLiteral("opt/wine-stable/bin/wine64"),
+            QStringLiteral("bin/wine64"),
+            QStringLiteral("opt/wine-stable/bin/wine"),
+            QStringLiteral("bin/wine")
+        };
+        const auto findPortable = [&](const QString &root) {
+            for (const auto &loader : loaders) {
+                const QString path = QDir(root).absoluteFilePath(loader);
+                if (QFileInfo(path).isFile() && QFileInfo(path).isExecutable()) {
+                    launcher = path;
+                    wineRoot = QDir(root).absolutePath();
+                    return true;
+                }
+            }
+            return false;
+        };
+        if (!launcher.isEmpty()) {
+            // An explicit executable or command name takes precedence.
+            const QString resolved = QStandardPaths::findExecutable(launcher);
+            if (resolved.isEmpty())
+                return QStringLiteral("SMARTFILL_WINE 指定的 Wine 启动器不可执行：%1").arg(launcher);
+            launcher = resolved;
+        } else if (!configuredRoot.isEmpty()) {
+            if (!findPortable(configuredRoot))
+                return QStringLiteral("SMARTFILL_WINE_ROOT 目录中找不到可执行的 Wine：%1").arg(configuredRoot);
+        } else {
+            // Retain the working reference version's system-Wine priority.
+            launcher = QStandardPaths::findExecutable(QStringLiteral("wine"));
+            if (launcher.isEmpty()) launcher = QStandardPaths::findExecutable(QStringLiteral("wine64"));
+        }
+
+        if (launcher.isEmpty()) {
+            // Search the same locations as the verified older project, including its
+            // original installation directory on the user's Kylin computer.
+            const QStringList bases{
+                appDir.absolutePath(),
+                QDir::cleanPath(appDir.filePath(QStringLiteral(".."))),
+                QDir::cleanPath(appDir.filePath(QStringLiteral("../.."))),
+                QStringLiteral("/data/usershare/fengwo/SmartFillHMI/bin-linux"),
+                QStringLiteral("/data/usershare/fengwo/SmartFillHMI"),
+                QStringLiteral("/data/usershare/fengwo")
+            };
+            const QStringList names{QStringLiteral("wine-local"), QStringLiteral("wine")};
+            QStringList searched;
+            for (const auto &base : bases) {
+                for (const auto &name : names) {
+                    const QString root = QDir::cleanPath(QDir(base).filePath(name));
+                    if (searched.contains(root)) continue;
+                    searched.append(root);
+                    if (findPortable(root)) break;
+                }
+                if (!launcher.isEmpty()) break;
+            }
+            if (launcher.isEmpty())
+                return QStringLiteral(
+                    "找不到可启动模型解析程序的 Wine。\n已查找：%1\n\n"
+                    "请沿用原麒麟模型解析适配版所使用的 Wine 环境。"
+                    "可在项目目录或上级目录放置 wine-local/，"
+                    "也可设置 SMARTFILL_WINE（启动器路径）或 SMARTFILL_WINE_ROOT（便携 Wine 根目录）。")
+                    .arg(QDir::toNativeSeparators(searched.join(QStringLiteral("；"))));
+        }
+
+        // When an explicitly selected launcher belongs to a portable Wine bundle,
+        // recover its prefix as well (the CAM executable may require the ICU DLLs
+        // that were installed into that prefix by the reference setup).
+        if (wineRoot.isEmpty()) {
+            QDir parent(QFileInfo(launcher).absolutePath());
+            for (int depth = 0; depth < 4; ++depth) {
+                if (QFileInfo(parent.filePath(QStringLiteral("prefix"))).isDir()) {
+                    wineRoot = parent.absolutePath();
+                    break;
+                }
+                if (!parent.cdUp()) break;
+            }
+        }
+        arguments << QDir::toNativeSeparators(program.absoluteFilePath());
+    }
 #endif
+
     QProcess parser;
     const QString temp = QDir(resolveSmartFillDataDirectory()).absoluteFilePath(
         QStringLiteral("model-parser-temp"));
@@ -86,11 +193,26 @@ QString openModelParser()
     auto environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("TEMP"), QDir::toNativeSeparators(temp));
     environment.insert(QStringLiteral("TMP"), QDir::toNativeSeparators(temp));
+    if (!wineRoot.isEmpty()) {
+        // 便携 wine 自带 prefix（内含模型解析程序缺的 ICU 运行库），
+        // wineserver 还要在可写的运行时目录里建 socket。
+        if (environment.value(QStringLiteral("WINEPREFIX")).isEmpty())
+            environment.insert(QStringLiteral("WINEPREFIX"),
+                               QDir(wineRoot).filePath(QStringLiteral("prefix")));
+        const QString runtime = environment.value(QStringLiteral("XDG_RUNTIME_DIR"));
+        const QFileInfo runtimeInfo(runtime);
+        if (runtime.isEmpty() || !runtimeInfo.isDir() || !runtimeInfo.isWritable()) {
+            const QString fallback = QDir(wineRoot).filePath(QStringLiteral("run"));
+            if (smartFillDirectoryWritable(fallback))
+                environment.insert(QStringLiteral("XDG_RUNTIME_DIR"), fallback);
+        }
+    }
     parser.setProcessEnvironment(environment);
-    parser.setProgram(program.absoluteFilePath());
+    parser.setProgram(launcher);
+    parser.setArguments(arguments);
     parser.setWorkingDirectory(program.absolutePath());
     if (!parser.startDetached())
-        return QStringLiteral("模型解析程序启动失败：%1").arg(parser.errorString());
+        return QStringLiteral("模型解析程序启动失败：%1\n启动器：%2")
+            .arg(parser.errorString(), QDir::toNativeSeparators(launcher));
     return {};
-#endif
 }

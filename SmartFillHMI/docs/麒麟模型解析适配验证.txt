@@ -1,0 +1,17 @@
+v0.11.1 / 12.21 麒麟模型解析适配验证
+
+基线：用户指定的 SmartFillHMI_12.21/SmartFillHMI 实际目录。
+参考：SmartFillHMI_模型解析软件适配.zip 中的 ModelParser.cpp 与 SmartFillHMI.pro。
+1. 当前 12.21 与旧适配版的 CAM V3.0 EXE 的 SHA-256 相同。
+2. 适配修改集中在 ModelParser.cpp、qmake/CMake 配置、麒麟编译运行脚本和说明文件；其它 C++ 文件逐个字节比对与用户的12.21原目录相同，包括 std::swap Qt5.12 修复及 TCP、填胶动画、路径数据逻辑。
+3. qmake/MinGW Qt 6.12.0 Windows 编译通过，自动复制 CAM EXE 与 demo IGS 到构建目录，哈希一致。
+4. 部署新上位机的 Windows EXE，移除开发环境 Qt 路径后启动验证。手动规划.json 识别 10 区域、38 选中埋件，三点联调示例.json 识别 10 区域、3 选中埋件，保存的规划数据与源 JSON 一致。
+5. 启动逻辑模拟测试通过：在开发机用 Windows Qt 编译 Unix 启动分支的私有测试副本，使用后缀适配及记录参数的模拟 Wine 启动器，检查以下情形。
+   - 通过项目同级 bin 查找 CAM 文件，自动发现项目目录便携 Wine；
+   - SMARTFILL_WINE_ROOT 显式指定便携 Wine；
+   - SMARTFILL_WINE 显式指定 Wine 启动器并推断便携 prefix；
+   - 保留用户已有 WINEPREFIX、XDG_RUNTIME_DIR；
+   - 指定无效启动器时返回错误。
+   所有成功情形的 CAM 路径、启动器、工作目录、prefix、运行目录和临时目录均通过断言。
+6. 已知原适配版部署目录来自参考包的 Qt Creator/desktop 配置。新版本加设对应 Wine 查找路径，便于在同一麒麟电脑复用原 Wine 环境。
+7. 目前开发机为 Windows，未在物理麒麟机上实际运行 Wine/CAM GUI，也未在本机提供 Linux 编译器或 Qt5.12运行环境。需要在目标麒麟电脑按说明重新编译并点击“模型解析”验证。复用此前运行成功的 Wine 环境及其 prefix。

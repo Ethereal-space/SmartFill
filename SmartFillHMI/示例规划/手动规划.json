@@ -1,0 +1,2808 @@
+{
+  "schema_version": "3.0 (2026-11-30 Final Confirmed)",
+  "metadata": {
+    "source_igs_file": "demo_panel_v3.igs",
+    "parse_timestamp": "2026-12-22 12:17:15",
+    "geometry_kernel": "IGES 5.3 Universal Assembly & NURBS Semantic Engine",
+    "dominant_panel_plane": "XY",
+    "length_unit": "mm",
+    "target_os": [
+      "银河麒麟桌面操作系统（工业版）V10 (x86_64)",
+      "Windows 11"
+    ],
+    "cnc_controller": "华中数控",
+    "scan_plan_mode": "PLAN_A",
+    "path_planning_mode": "MANUAL_PICK",
+    "z_work_height_mm": 26.0,
+    "z_height_rule": "MAX_INSERT_TOP + 1.0mm",
+    "camera_fov_max_diameter_mm": 400.0,
+    "circle_search_config": {
+      "small_min_d": 10.0,
+      "small_max_d": 120.0,
+      "large_min_d": 150.0,
+      "large_max_d": 1200.0
+    }
+  },
+  "honeycomb_parameters": {
+    "honeycomb_size": 6.0,
+    "honeycomb_depth": 25.0,
+    "unit": "mm",
+    "source_status": "EXTRACTED_FROM_IGES_TEXT_NOTE",
+    "raw_text_notes_found": [
+      "HONEYCOMB_PANEL_V3_DEMO | HONEYCOMB_SIZE=6.0 | HONEYCOMB_DEPTH=25.0"
+    ]
+  },
+  "summary": {
+    "large_circle_count": 6,
+    "small_circle_count": 8,
+    "total_circle_count": 14,
+    "virtual_zone_count": 4,
+    "work_zone_count": 10,
+    "total_insert_count": 38,
+    "matched_insert_count": 38,
+    "unmatched_insert_count": 0
+  },
+  "main_panel_bounding_box": {
+    "center": {
+      "x": 600.0,
+      "y": 900.0,
+      "z": 12.5
+    },
+    "dimensions_mm": {
+      "dx": 1200.0,
+      "dy": 1800.0,
+      "dz": 25.0
+    }
+  },
+  "large_circles": [
+    {
+      "marker_id": "大圆圈01",
+      "center": {
+        "x": 220.0,
+        "y": 420.0,
+        "z": 25.0
+      },
+      "diameter": 240.0,
+      "radius": 120.0,
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "source_entity_id": 3,
+      "source_file": "demo_panel_v3.igs"
+    },
+    {
+      "marker_id": "大圆圈02",
+      "center": {
+        "x": 960.0,
+        "y": 420.0,
+        "z": 25.0
+      },
+      "diameter": 260.0,
+      "radius": 130.0,
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "source_entity_id": 25,
+      "source_file": "demo_panel_v3.igs"
+    },
+    {
+      "marker_id": "大圆圈03",
+      "center": {
+        "x": 580.0,
+        "y": 880.0,
+        "z": 25.0
+      },
+      "diameter": 220.0,
+      "radius": 110.0,
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "source_entity_id": 47,
+      "source_file": "demo_panel_v3.igs"
+    },
+    {
+      "marker_id": "大圆圈04",
+      "center": {
+        "x": 240.0,
+        "y": 1450.0,
+        "z": 25.0
+      },
+      "diameter": 280.0,
+      "radius": 140.0,
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "source_entity_id": 69,
+      "source_file": "demo_panel_v3.igs"
+    },
+    {
+      "marker_id": "大圆圈05",
+      "center": {
+        "x": 950.0,
+        "y": 1450.0,
+        "z": 25.0
+      },
+      "diameter": 250.0,
+      "radius": 125.0,
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "source_entity_id": 91,
+      "source_file": "demo_panel_v3.igs"
+    },
+    {
+      "marker_id": "大圆圈06",
+      "center": {
+        "x": 600.0,
+        "y": 1520.0,
+        "z": 25.0
+      },
+      "diameter": 230.0,
+      "radius": 115.0,
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "source_entity_id": 113,
+      "source_file": "demo_panel_v3.igs"
+    }
+  ],
+  "small_circles": [
+    {
+      "marker_id": "小圆圈01",
+      "center": {
+        "x": 120.0,
+        "y": 90.0,
+        "z": 25.0
+      },
+      "diameter": 36.0,
+      "radius": 18.0,
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "source_entity_id": 135,
+      "source_file": "demo_panel_v3.igs"
+    },
+    {
+      "marker_id": "小圆圈02",
+      "center": {
+        "x": 220.0,
+        "y": 105.0,
+        "z": 25.0
+      },
+      "diameter": 36.0,
+      "radius": 18.0,
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "source_entity_id": 141,
+      "source_file": "demo_panel_v3.igs"
+    },
+    {
+      "marker_id": "小圆圈03",
+      "center": {
+        "x": 330.0,
+        "y": 115.0,
+        "z": 25.0
+      },
+      "diameter": 36.0,
+      "radius": 18.0,
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "source_entity_id": 147,
+      "source_file": "demo_panel_v3.igs"
+    },
+    {
+      "marker_id": "小圆圈04",
+      "center": {
+        "x": 780.0,
+        "y": 115.0,
+        "z": 25.0
+      },
+      "diameter": 36.0,
+      "radius": 18.0,
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "source_entity_id": 153,
+      "source_file": "demo_panel_v3.igs"
+    },
+    {
+      "marker_id": "小圆圈05",
+      "center": {
+        "x": 890.0,
+        "y": 105.0,
+        "z": 25.0
+      },
+      "diameter": 36.0,
+      "radius": 18.0,
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "source_entity_id": 159,
+      "source_file": "demo_panel_v3.igs"
+    },
+    {
+      "marker_id": "小圆圈06",
+      "center": {
+        "x": 1000.0,
+        "y": 90.0,
+        "z": 25.0
+      },
+      "diameter": 36.0,
+      "radius": 18.0,
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "source_entity_id": 165,
+      "source_file": "demo_panel_v3.igs"
+    },
+    {
+      "marker_id": "小圆圈07",
+      "center": {
+        "x": 320.0,
+        "y": 980.0,
+        "z": 25.0
+      },
+      "diameter": 90.0,
+      "radius": 45.0,
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "source_entity_id": 171,
+      "source_file": "demo_panel_v3.igs"
+    },
+    {
+      "marker_id": "小圆圈08",
+      "center": {
+        "x": 860.0,
+        "y": 980.0,
+        "z": 25.0
+      },
+      "diameter": 90.0,
+      "radius": 45.0,
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "source_entity_id": 177,
+      "source_file": "demo_panel_v3.igs"
+    }
+  ],
+  "work_zones": [
+    {
+      "zone_id": 1,
+      "zone_name": "区域1(大圆圈02)",
+      "zone_type": "LARGE_CIRCLE_ZONE",
+      "enclosing_circle_diameter_mm": 260.0,
+      "is_manually_adjusted": false,
+      "entry_center": {
+        "x": 960.0,
+        "y": 420.0,
+        "z": 25.0
+      },
+      "primary_selected_insert_id": "M009",
+      "included_circle_ids": [
+        "大圆圈02"
+      ],
+      "insert_count_in_zone": 5,
+      "inserts": [
+        {
+          "insert_id": "M009",
+          "visit_order_in_zone": 1,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": true,
+          "matched_circle_id": "大圆圈02",
+          "center": {
+            "x": 982.09,
+            "y": 488.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M4",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M010",
+          "visit_order_in_zone": 2,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈02",
+          "center": {
+            "x": 902.16,
+            "y": 462.03,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M011",
+          "visit_order_in_zone": 3,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈02",
+          "center": {
+            "x": 902.16,
+            "y": 377.97,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M4",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M012",
+          "visit_order_in_zone": 4,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈02",
+          "center": {
+            "x": 982.09,
+            "y": 352.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M008",
+          "visit_order_in_zone": 5,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈02",
+          "center": {
+            "x": 1031.5,
+            "y": 420.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        }
+      ]
+    },
+    {
+      "zone_id": 2,
+      "zone_name": "区域2(虚拟区1)",
+      "zone_type": "VIRTUAL_SMALL_CIRCLE_GROUP",
+      "enclosing_circle_diameter_mm": 257.22,
+      "is_manually_adjusted": false,
+      "entry_center": {
+        "x": 890.0,
+        "y": 102.5,
+        "z": 25.0
+      },
+      "primary_selected_insert_id": "M037",
+      "included_circle_ids": [
+        "小圆圈04",
+        "小圆圈05",
+        "小圆圈06"
+      ],
+      "insert_count_in_zone": 3,
+      "inserts": [
+        {
+          "insert_id": "M037",
+          "visit_order_in_zone": 1,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": true,
+          "matched_circle_id": "小圆圈05",
+          "center": {
+            "x": 890.0,
+            "y": 105.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 18.0,
+            "dy": 18.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M8",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 18.0,
+              "inner_diameter": 9.0,
+              "wall_thickness": 4.5,
+              "dispense_offset_radius": 12.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M036",
+          "visit_order_in_zone": 2,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "小圆圈04",
+          "center": {
+            "x": 780.0,
+            "y": 115.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 18.0,
+            "dy": 18.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M8",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 18.0,
+              "inner_diameter": 9.0,
+              "wall_thickness": 4.5,
+              "dispense_offset_radius": 12.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M038",
+          "visit_order_in_zone": 3,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "小圆圈06",
+          "center": {
+            "x": 1000.0,
+            "y": 90.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 18.0,
+            "dy": 18.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M8",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 18.0,
+              "inner_diameter": 9.0,
+              "wall_thickness": 4.5,
+              "dispense_offset_radius": 12.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        }
+      ]
+    },
+    {
+      "zone_id": 3,
+      "zone_name": "区域3(虚拟区2)",
+      "zone_type": "VIRTUAL_SMALL_CIRCLE_GROUP",
+      "enclosing_circle_diameter_mm": 247.27,
+      "is_manually_adjusted": false,
+      "entry_center": {
+        "x": 225.0,
+        "y": 102.5,
+        "z": 25.0
+      },
+      "primary_selected_insert_id": "M034",
+      "included_circle_ids": [
+        "小圆圈01",
+        "小圆圈02",
+        "小圆圈03"
+      ],
+      "insert_count_in_zone": 3,
+      "inserts": [
+        {
+          "insert_id": "M034",
+          "visit_order_in_zone": 1,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": true,
+          "matched_circle_id": "小圆圈02",
+          "center": {
+            "x": 220.0,
+            "y": 105.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 18.0,
+            "dy": 18.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M8",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 18.0,
+              "inner_diameter": 9.0,
+              "wall_thickness": 4.5,
+              "dispense_offset_radius": 12.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M033",
+          "visit_order_in_zone": 2,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "小圆圈01",
+          "center": {
+            "x": 120.0,
+            "y": 90.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 18.0,
+            "dy": 18.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M8",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 18.0,
+              "inner_diameter": 9.0,
+              "wall_thickness": 4.5,
+              "dispense_offset_radius": 12.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M035",
+          "visit_order_in_zone": 3,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "小圆圈03",
+          "center": {
+            "x": 330.0,
+            "y": 115.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 18.0,
+            "dy": 18.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M8",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 18.0,
+              "inner_diameter": 9.0,
+              "wall_thickness": 4.5,
+              "dispense_offset_radius": 12.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        }
+      ]
+    },
+    {
+      "zone_id": 4,
+      "zone_name": "区域4(大圆圈01)",
+      "zone_type": "LARGE_CIRCLE_ZONE",
+      "enclosing_circle_diameter_mm": 240.0,
+      "is_manually_adjusted": false,
+      "entry_center": {
+        "x": 220.0,
+        "y": 420.0,
+        "z": 25.0
+      },
+      "primary_selected_insert_id": "M003",
+      "included_circle_ids": [
+        "大圆圈01"
+      ],
+      "insert_count_in_zone": 5,
+      "inserts": [
+        {
+          "insert_id": "M003",
+          "visit_order_in_zone": 1,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": true,
+          "matched_circle_id": "大圆圈01",
+          "center": {
+            "x": 286.0,
+            "y": 420.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M004",
+          "visit_order_in_zone": 2,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈01",
+          "center": {
+            "x": 240.4,
+            "y": 482.77,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M4",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M005",
+          "visit_order_in_zone": 3,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈01",
+          "center": {
+            "x": 166.6,
+            "y": 458.79,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M006",
+          "visit_order_in_zone": 4,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈01",
+          "center": {
+            "x": 166.6,
+            "y": 381.21,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M4",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M007",
+          "visit_order_in_zone": 5,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈01",
+          "center": {
+            "x": 240.4,
+            "y": 357.23,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        }
+      ]
+    },
+    {
+      "zone_id": 5,
+      "zone_name": "区域5(小圆圈07)",
+      "zone_type": "STANDALONE_SMALL_CIRCLE",
+      "enclosing_circle_diameter_mm": 90.0,
+      "is_manually_adjusted": false,
+      "entry_center": {
+        "x": 320.0,
+        "y": 980.0,
+        "z": 25.0
+      },
+      "primary_selected_insert_id": "M001",
+      "included_circle_ids": [
+        "小圆圈07"
+      ],
+      "insert_count_in_zone": 1,
+      "inserts": [
+        {
+          "insert_id": "M001",
+          "visit_order_in_zone": 1,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": true,
+          "matched_circle_id": "小圆圈07",
+          "center": {
+            "x": 320.0,
+            "y": 980.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 40.0,
+            "dy": 40.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [],
+          "contour_parameters": {
+            "shape_type": "SQUARE",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 40.0,
+              "inner_diameter": 5.0,
+              "wall_thickness": 17.5,
+              "dispense_offset_radius": 31.78
+            },
+            "square_params_reserved": {
+              "length": 40.0,
+              "width": 40.0,
+              "rotation_deg": 0.0,
+              "corner_vertices": [
+                {
+                  "x": 300.0,
+                  "y": 960.0,
+                  "z": 25.0
+                },
+                {
+                  "x": 340.0,
+                  "y": 960.0,
+                  "z": 25.0
+                },
+                {
+                  "x": 340.0,
+                  "y": 1000.0,
+                  "z": 25.0
+                },
+                {
+                  "x": 300.0,
+                  "y": 1000.0,
+                  "z": 25.0
+                }
+              ]
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": [
+              {
+                "x": 300.0,
+                "y": 960.0,
+                "z": 25.0
+              },
+              {
+                "x": 340.0,
+                "y": 960.0,
+                "z": 25.0
+              },
+              {
+                "x": 340.0,
+                "y": 1000.0,
+                "z": 25.0
+              },
+              {
+                "x": 300.0,
+                "y": 1000.0,
+                "z": 25.0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "zone_id": 6,
+      "zone_name": "区域6(大圆圈03)",
+      "zone_type": "LARGE_CIRCLE_ZONE",
+      "enclosing_circle_diameter_mm": 220.0,
+      "is_manually_adjusted": false,
+      "entry_center": {
+        "x": 580.0,
+        "y": 880.0,
+        "z": 25.0
+      },
+      "primary_selected_insert_id": "M013",
+      "included_circle_ids": [
+        "大圆圈03"
+      ],
+      "insert_count_in_zone": 5,
+      "inserts": [
+        {
+          "insert_id": "M013",
+          "visit_order_in_zone": 1,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": true,
+          "matched_circle_id": "大圆圈03",
+          "center": {
+            "x": 640.5,
+            "y": 880.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M014",
+          "visit_order_in_zone": 2,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈03",
+          "center": {
+            "x": 598.7,
+            "y": 937.54,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M4",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M015",
+          "visit_order_in_zone": 3,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈03",
+          "center": {
+            "x": 531.05,
+            "y": 915.56,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M016",
+          "visit_order_in_zone": 4,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈03",
+          "center": {
+            "x": 531.05,
+            "y": 844.44,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M4",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M017",
+          "visit_order_in_zone": 5,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈03",
+          "center": {
+            "x": 598.7,
+            "y": 822.46,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        }
+      ]
+    },
+    {
+      "zone_id": 7,
+      "zone_name": "区域7(小圆圈08)",
+      "zone_type": "STANDALONE_SMALL_CIRCLE",
+      "enclosing_circle_diameter_mm": 90.0,
+      "is_manually_adjusted": false,
+      "entry_center": {
+        "x": 860.0,
+        "y": 980.0,
+        "z": 25.0
+      },
+      "primary_selected_insert_id": "M002",
+      "included_circle_ids": [
+        "小圆圈08"
+      ],
+      "insert_count_in_zone": 1,
+      "inserts": [
+        {
+          "insert_id": "M002",
+          "visit_order_in_zone": 1,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": true,
+          "matched_circle_id": "小圆圈08",
+          "center": {
+            "x": 860.0,
+            "y": 980.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 40.0,
+            "dy": 40.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [],
+          "contour_parameters": {
+            "shape_type": "SQUARE",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 40.0,
+              "inner_diameter": 5.0,
+              "wall_thickness": 17.5,
+              "dispense_offset_radius": 31.78
+            },
+            "square_params_reserved": {
+              "length": 40.0,
+              "width": 40.0,
+              "rotation_deg": 0.0,
+              "corner_vertices": [
+                {
+                  "x": 840.0,
+                  "y": 960.0,
+                  "z": 25.0
+                },
+                {
+                  "x": 880.0,
+                  "y": 960.0,
+                  "z": 25.0
+                },
+                {
+                  "x": 880.0,
+                  "y": 1000.0,
+                  "z": 25.0
+                },
+                {
+                  "x": 840.0,
+                  "y": 1000.0,
+                  "z": 25.0
+                }
+              ]
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": [
+              {
+                "x": 840.0,
+                "y": 960.0,
+                "z": 25.0
+              },
+              {
+                "x": 880.0,
+                "y": 960.0,
+                "z": 25.0
+              },
+              {
+                "x": 880.0,
+                "y": 1000.0,
+                "z": 25.0
+              },
+              {
+                "x": 840.0,
+                "y": 1000.0,
+                "z": 25.0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "zone_id": 8,
+      "zone_name": "区域8(大圆圈05)",
+      "zone_type": "LARGE_CIRCLE_ZONE",
+      "enclosing_circle_diameter_mm": 250.0,
+      "is_manually_adjusted": false,
+      "entry_center": {
+        "x": 950.0,
+        "y": 1450.0,
+        "z": 25.0
+      },
+      "primary_selected_insert_id": "M025",
+      "included_circle_ids": [
+        "大圆圈05"
+      ],
+      "insert_count_in_zone": 5,
+      "inserts": [
+        {
+          "insert_id": "M025",
+          "visit_order_in_zone": 1,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": true,
+          "matched_circle_id": "大圆圈05",
+          "center": {
+            "x": 894.38,
+            "y": 1490.41,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M024",
+          "visit_order_in_zone": 2,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈05",
+          "center": {
+            "x": 971.24,
+            "y": 1515.39,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M4",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M023",
+          "visit_order_in_zone": 3,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈05",
+          "center": {
+            "x": 1018.75,
+            "y": 1450.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M027",
+          "visit_order_in_zone": 4,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈05",
+          "center": {
+            "x": 971.24,
+            "y": 1384.61,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M026",
+          "visit_order_in_zone": 5,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈05",
+          "center": {
+            "x": 894.38,
+            "y": 1409.59,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M4",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        }
+      ]
+    },
+    {
+      "zone_id": 9,
+      "zone_name": "区域9(大圆圈06)",
+      "zone_type": "LARGE_CIRCLE_ZONE",
+      "enclosing_circle_diameter_mm": 230.0,
+      "is_manually_adjusted": false,
+      "entry_center": {
+        "x": 600.0,
+        "y": 1520.0,
+        "z": 25.0
+      },
+      "primary_selected_insert_id": "M029",
+      "included_circle_ids": [
+        "大圆圈06"
+      ],
+      "insert_count_in_zone": 5,
+      "inserts": [
+        {
+          "insert_id": "M029",
+          "visit_order_in_zone": 1,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": true,
+          "matched_circle_id": "大圆圈06",
+          "center": {
+            "x": 619.55,
+            "y": 1580.15,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M4",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M028",
+          "visit_order_in_zone": 2,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈06",
+          "center": {
+            "x": 663.25,
+            "y": 1520.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M032",
+          "visit_order_in_zone": 3,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈06",
+          "center": {
+            "x": 619.55,
+            "y": 1459.85,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M031",
+          "visit_order_in_zone": 4,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈06",
+          "center": {
+            "x": 548.83,
+            "y": 1482.82,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M4",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M030",
+          "visit_order_in_zone": 5,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈06",
+          "center": {
+            "x": 548.83,
+            "y": 1557.18,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        }
+      ]
+    },
+    {
+      "zone_id": 10,
+      "zone_name": "区域10(大圆圈04)",
+      "zone_type": "LARGE_CIRCLE_ZONE",
+      "enclosing_circle_diameter_mm": 280.0,
+      "is_manually_adjusted": false,
+      "entry_center": {
+        "x": 240.0,
+        "y": 1450.0,
+        "z": 25.0
+      },
+      "primary_selected_insert_id": "M020",
+      "included_circle_ids": [
+        "大圆圈04"
+      ],
+      "insert_count_in_zone": 5,
+      "inserts": [
+        {
+          "insert_id": "M020",
+          "visit_order_in_zone": 1,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": true,
+          "matched_circle_id": "大圆圈04",
+          "center": {
+            "x": 177.71,
+            "y": 1495.26,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M019",
+          "visit_order_in_zone": 2,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈04",
+          "center": {
+            "x": 263.79,
+            "y": 1523.23,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M4",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M018",
+          "visit_order_in_zone": 3,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈04",
+          "center": {
+            "x": 317.0,
+            "y": 1450.0,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M022",
+          "visit_order_in_zone": 4,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈04",
+          "center": {
+            "x": 263.79,
+            "y": 1376.77,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M5",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        },
+        {
+          "insert_id": "M021",
+          "visit_order_in_zone": 5,
+          "part_model_name": "SOLID_INSERT",
+          "coaxial_components": [
+            "SOLID_INSERT"
+          ],
+          "verified_skin_hole_diameter_mm": null,
+          "is_selected": true,
+          "is_primary_in_zone": false,
+          "matched_circle_id": "大圆圈04",
+          "center": {
+            "x": 177.71,
+            "y": 1404.74,
+            "z": 12.5
+          },
+          "bounding_box_mm": {
+            "dx": 20.0,
+            "dy": 20.0,
+            "dz": 25.0
+          },
+          "threaded_holes": [
+            {
+              "spec": "M4",
+              "count": 1,
+              "direction": "UP",
+              "source": "IGES_TEXT_NOTE"
+            }
+          ],
+          "contour_parameters": {
+            "shape_type": "CYLINDER",
+            "status": "ACTIVE",
+            "cylinder_params": {
+              "outer_diameter": 20.0,
+              "inner_diameter": 10.0,
+              "wall_thickness": 5.0,
+              "dispense_offset_radius": 13.5
+            },
+            "square_params_reserved": {
+              "length": null,
+              "width": null,
+              "rotation_deg": 0.0,
+              "corner_vertices": []
+            },
+            "trapezoid_params_reserved": {
+              "top_width": null,
+              "bottom_width": null,
+              "height": null,
+              "rotation_deg": 0.0
+            },
+            "obround_params_reserved": {
+              "straight_length": null,
+              "arc_diameter": null,
+              "total_length": null,
+              "rotation_deg": 0.0
+            },
+            "contour_points": []
+          }
+        }
+      ]
+    }
+  ],
+  "unmatched_inserts": []
+}

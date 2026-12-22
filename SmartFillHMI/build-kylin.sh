@@ -7,4 +7,4 @@ qmake_bin="qmake"
 if [[ -v QMAKE ]]; then qmake_bin="$QMAKE"; fi
 "$qmake_bin" "$root/SmartFillHMI.pro" -spec linux-g++ "CONFIG+=release"
 make -j4
-echo "Built: $root/build-kylin/bin/SmartFillHMI"
+echo "Built: $root/bin-linux/SmartFillHMI"

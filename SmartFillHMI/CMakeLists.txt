@@ -20,8 +20,13 @@ if(MSVC)
     target_compile_options(smartfill_ui PUBLIC /utf-8)
 endif()
 add_executable(SmartFillHMI WIN32 src/main.cpp)
-target_compile_definitions(SmartFillHMI PRIVATE SMARTFILL_VERSION=0.11.0)
+target_compile_definitions(SmartFillHMI PRIVATE SMARTFILL_VERSION=0.11.1)
 target_link_libraries(SmartFillHMI PRIVATE smartfill_ui)
+if(UNIX AND NOT APPLE)
+    # Match the source-relative layout used by the working Kylin qmake project.
+    set_target_properties(SmartFillHMI PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin-linux")
+endif()
 
 # Keep the supplied Windows CAM module alongside binaries from a CMake build.
 if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/bin/modules/model-parser")
